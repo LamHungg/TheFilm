@@ -12,6 +12,7 @@ public interface WorkforceService {
         return create(request, ctx, false);
     }
     EmployeeDto update(Long id, EmployeeRequest request, AdminActionContext ctx);
+    EmployeeDto provisionAccount(Long id, ProvisionAccountRequest request, AdminActionContext ctx, boolean mayGrantChainAdmin);
     List<AssignmentDto> assignments(Long id);
     AssignmentDto assign(Long id, AssignmentRequest request, AdminActionContext ctx);
     AssignmentDto endAssignment(Long id, Long assignmentId, LocalDate validTo, AdminActionContext ctx);

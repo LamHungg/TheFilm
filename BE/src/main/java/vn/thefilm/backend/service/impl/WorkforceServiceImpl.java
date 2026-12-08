@@ -68,39 +68,16 @@ public class WorkforceServiceImpl implements WorkforceService {
         if (accountMode.equals("NONE") && roleCode != null) throw new IllegalArgumentException("Cần tạo tài khoản nhân viên trước khi cấp vai trò hệ thống.");
         if (accountMode.equals("CREATE") && (loginEmail == null || loginEmail.isBlank() || r.initialPassword() == null || roleCode == null))
             throw new IllegalArgumentException("Tạo tài khoản nhân viên cần email, mật khẩu ban đầu và vai trò hệ thống.");
-        Set<String> allowedRoles = Set.of("CHAIN_ADMIN", "CINEMA_MANAGER", "HR", "CASHIER", "USHER");
-        if (roleCode != null && !allowedRoles.contains(roleCode)) throw new IllegalArgumentException("Vai trò không hợp lệ.");
-        if ("CHAIN_ADMIN".equals(roleCode) && !mayGrantChainAdmin) throw new org.springframework.security.access.AccessDeniedException("Chỉ quản trị chuỗi được cấp quyền quản trị chuỗi.");
-        CinemaEntity cinema = cinemas.findById(r.cinemaId()).orElseThrow(() -> missing("rạp"));
-        JobPositionEntity position = em.find(JobPositionEntity.class, r.jobPositionId(), LockModeType.PESSIMISTIC_READ);
-        if (position == null) throw missing("chức vụ");
-        DepartmentEntity department = em.find(DepartmentEntity.class, r.departmentId(), LockModeType.PESSIMISTIC_READ);
-        if (department == null) throw missing("phòng ban");
-        if (!r.chainId().equals(cinema.getChainId()) || !r.chainId().equals(position.getChainId())
-                || !r.chainId().equals(department.getChainId()) || cinema.getStatus() != CinemaStatus.ACTIVE
-                || position.getStatus() != ActiveStatus.ACTIVE || department.getStatus() != ActiveStatus.ACTIVE) {
-            throw new IllegalArgumentException("Chuỗi, rạp, phòng ban và chức vụ phải khớp nhau và đang hoạt động.");
-        }
+        if (roleCode != null) validateStaffRole(roleCode, mayGrantChainAdmin);
+        AssignmentTargets targets = validateAssignmentTargets(r.chainId(), r.cinemaId(), r.departmentId(), r.jobPositionId());
         EmployeeEntity e=employees.saveAndFlush(new EmployeeEntity(r.chainId(),r.employeeCode().trim(),r.fullName().trim(),
                 r.dateOfBirth(),r.phone(),r.email(),r.hiredOn()));
         if (accountMode.equals("CREATE")) {
-            String accountEmail = loginEmail.trim().toLowerCase(Locale.ROOT);
-            if (staffAccounts.existsByLoginEmailIgnoreCase(accountEmail)) conflict("Email này đã được dùng cho một tài khoản nhân viên khác.");
-            AppUserEntity actorIdentity = appUsers.saveAndFlush(new AppUserEntity(authIssuer,
-                    "staff:" + UUID.randomUUID(), "Tài khoản nội bộ", null, null, AppUserStatus.ACTIVE));
-            em.createNativeQuery("UPDATE employee SET app_user_id = :userId WHERE employee_id = :employeeId")
-                    .setParameter("userId", actorIdentity.getAppUserId()).setParameter("employeeId", e.getEmployeeId()).executeUpdate();
-            em.refresh(e);
-            StaffAccountEntity account = staffAccounts.saveAndFlush(new StaffAccountEntity(
-                    actorIdentity.getAppUserId(), e.getEmployeeId(), accountEmail, e.getFullName(), AppUserStatus.ACTIVE));
-            staffCredentials.save(account.getStaffAccountId(), passwordEncoder.encode(r.initialPassword()));
-            em.createNativeQuery("INSERT INTO staff_account_role (staff_account_id, role_code, granted_by) VALUES (:staffId, :roleCode, :actorId)")
-                    .setParameter("staffId", account.getStaffAccountId()).setParameter("roleCode", roleCode)
-                    .setParameter("actorId", ctx.actorUserId()).executeUpdate();
+            createStaffAccount(e, loginEmail, r.initialPassword(), roleCode, ctx);
         }
         LocalDate assignmentStart = r.hiredOn() == null ? LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")) : r.hiredOn();
         EmployeeAssignmentEntity assignment = assignments.saveAndFlush(new EmployeeAssignmentEntity(
-                e, cinema, department.getId(), position.getId(), assignmentStart, null, actor(ctx)));
+                e, targets.cinema(), targets.department().getId(), targets.position().getId(), assignmentStart, null, actor(ctx)));
         audit.record(ctx,"EMPLOYEE_ASSIGNMENT_CREATED","EMPLOYEE_ASSIGNMENT",assignment.getEmployeeAssignmentId(),
                 Map.of(),assignmentSnapshot(assignment));
         audit.record(ctx,"EMPLOYEE_CREATED","EMPLOYEE",e.getEmployeeId(),Map.of(),snapshot(e));
@@ -112,10 +89,57 @@ public class WorkforceServiceImpl implements WorkforceService {
         if(!e.getChainId().equals(r.chainId()) || !e.getEmployeeCode().equals(r.employeeCode().trim()))
             throw new IllegalArgumentException("Không thay đổi chuỗi hoặc mã nhân viên đã tạo.");
         validateDates(r,e.getTerminatedOn());
+        AssignmentTargets targets = validateAssignmentTargets(r.chainId(), r.cinemaId(), r.departmentId(), r.jobPositionId());
         Map<String,Object> before=snapshot(e);
-        e.updateProfile(r.fullName().trim(),r.dateOfBirth(),r.phone(),r.email(),r.hiredOn());
+        e.updateProfile(r.fullName().trim(),r.dateOfBirth()==null?e.getDateOfBirth():r.dateOfBirth(),r.phone(),r.email(),r.hiredOn());
+        syncCurrentAssignment(e, r.hiredOn(), targets, ctx);
         audit.record(ctx,"EMPLOYEE_UPDATED","EMPLOYEE",id,before,snapshot(e));
         return dto(e);
+    }
+
+    @Override
+    @Transactional
+    public EmployeeDto provisionAccount(Long id, ProvisionAccountRequest r, AdminActionContext ctx, boolean mayGrantChainAdmin) {
+        EmployeeEntity e = employee(id, true);
+        if (e.getStatus() == EmployeeStatus.TERMINATED) {
+            conflict("Không cấp tài khoản cho nhân viên đã chấm dứt làm việc.");
+        }
+        if (e.getAppUser() != null) {
+            conflict("Nhân viên này đã có tài khoản đăng nhập nội bộ.");
+        }
+        String roleCode = r.roleCode().trim().toUpperCase(Locale.ROOT);
+        validateStaffRole(roleCode, mayGrantChainAdmin);
+        String accountEmail = createStaffAccount(e, r.accountEmail(), r.initialPassword(), roleCode, ctx);
+        audit.record(ctx, "STAFF_ACCOUNT_PROVISIONED", "EMPLOYEE", id, Map.of(),
+                Map.of("accountEmail", accountEmail, "roleCode", roleCode));
+        return dto(e);
+    }
+
+    private void validateStaffRole(String roleCode, boolean mayGrantChainAdmin) {
+        Set<String> allowedRoles = Set.of("CHAIN_ADMIN", "CINEMA_MANAGER", "HR", "CASHIER", "USHER");
+        if (!allowedRoles.contains(roleCode)) throw new IllegalArgumentException("Vai trò không hợp lệ.");
+        if ("CHAIN_ADMIN".equals(roleCode) && !mayGrantChainAdmin) {
+            throw new org.springframework.security.access.AccessDeniedException("Chỉ quản trị chuỗi được cấp quyền quản trị chuỗi.");
+        }
+    }
+
+    private String createStaffAccount(EmployeeEntity e, String loginEmail, String initialPassword, String roleCode, AdminActionContext ctx) {
+        String accountEmail = loginEmail.trim().toLowerCase(Locale.ROOT);
+        if (staffAccounts.existsByLoginEmailIgnoreCase(accountEmail)) {
+            conflict("Email này đã được dùng cho một tài khoản nhân viên khác.");
+        }
+        AppUserEntity actorIdentity = appUsers.saveAndFlush(new AppUserEntity(authIssuer,
+                "staff:" + UUID.randomUUID(), "Tài khoản nội bộ", null, null, AppUserStatus.ACTIVE));
+        em.createNativeQuery("UPDATE employee SET app_user_id = :userId WHERE employee_id = :employeeId")
+                .setParameter("userId", actorIdentity.getAppUserId()).setParameter("employeeId", e.getEmployeeId()).executeUpdate();
+        em.refresh(e);
+        StaffAccountEntity account = staffAccounts.saveAndFlush(new StaffAccountEntity(
+                actorIdentity.getAppUserId(), e.getEmployeeId(), accountEmail, e.getFullName(), AppUserStatus.ACTIVE));
+        staffCredentials.save(account.getStaffAccountId(), passwordEncoder.encode(initialPassword));
+        em.createNativeQuery("INSERT INTO staff_account_role (staff_account_id, role_code, granted_by) VALUES (:staffId, :roleCode, :actorId)")
+                .setParameter("staffId", account.getStaffAccountId()).setParameter("roleCode", roleCode)
+                .setParameter("actorId", ctx.actorUserId()).executeUpdate();
+        return accountEmail;
     }
     public List<AssignmentDto> assignments(Long id) {
         employee(id,false);
@@ -199,6 +223,50 @@ public class WorkforceServiceImpl implements WorkforceService {
         if(!em.createQuery("SELECT e FROM EmployeeEntity e WHERE e.chainId=:chain AND e.employeeCode=:code",EmployeeEntity.class)
                 .setParameter("chain",chain).setParameter("code",code).getResultList().isEmpty()) conflict("Mã nhân viên đã tồn tại.");
     }
+    private record AssignmentTargets(CinemaEntity cinema, DepartmentEntity department, JobPositionEntity position) { }
+
+    private AssignmentTargets validateAssignmentTargets(Long chainId, Long cinemaId, Long departmentId, Long jobPositionId) {
+        CinemaEntity cinema = cinemas.findById(cinemaId).orElseThrow(() -> missing("rạp"));
+        JobPositionEntity position = em.find(JobPositionEntity.class, jobPositionId, LockModeType.PESSIMISTIC_READ);
+        if (position == null) throw missing("chức vụ");
+        DepartmentEntity department = em.find(DepartmentEntity.class, departmentId, LockModeType.PESSIMISTIC_READ);
+        if (department == null) throw missing("phòng ban");
+        if (!chainId.equals(cinema.getChainId()) || !chainId.equals(position.getChainId())
+                || !chainId.equals(department.getChainId()) || cinema.getStatus() != CinemaStatus.ACTIVE
+                || position.getStatus() != ActiveStatus.ACTIVE || department.getStatus() != ActiveStatus.ACTIVE) {
+            throw new IllegalArgumentException("Chuỗi, rạp, phòng ban và chức vụ phải khớp nhau và đang hoạt động.");
+        }
+        return new AssignmentTargets(cinema, department, position);
+    }
+
+    private void syncCurrentAssignment(EmployeeEntity e, LocalDate hiredOn, AssignmentTargets targets, AdminActionContext ctx) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        List<EmployeeAssignmentEntity> existing = assignments.findByEmployee_EmployeeIdOrderByValidFromDesc(e.getEmployeeId());
+        EmployeeAssignmentEntity current = existing.stream()
+                .filter(a -> a.getAssignmentStatus() == EmployeeAssignmentStatus.ACTIVE
+                        && (a.getValidTo() == null || a.getValidTo().isAfter(today)))
+                .findFirst()
+                .orElse(null);
+        if (current != null) {
+            boolean sameCinema = current.getCinema().getCinemaId().equals(targets.cinema().getCinemaId());
+            boolean sameDept = Objects.equals(current.getDepartmentId(), targets.department().getId());
+            boolean samePos = Objects.equals(current.getJobPositionId(), targets.position().getId());
+            if (sameCinema && sameDept && samePos) {
+                return;
+            }
+            Map<String, Object> before = assignmentSnapshot(current);
+            current.updatePosition(targets.cinema(), targets.department().getId(), targets.position().getId(), actor(ctx));
+            audit.record(ctx, "EMPLOYEE_ASSIGNMENT_UPDATED", "EMPLOYEE_ASSIGNMENT",
+                    current.getEmployeeAssignmentId(), before, assignmentSnapshot(current));
+            return;
+        }
+        LocalDate start = hiredOn != null ? hiredOn : (e.getHiredOn() != null ? e.getHiredOn() : today);
+        EmployeeAssignmentEntity created = assignments.saveAndFlush(new EmployeeAssignmentEntity(
+                e, targets.cinema(), targets.department().getId(), targets.position().getId(), start, null, actor(ctx)));
+        audit.record(ctx, "EMPLOYEE_ASSIGNMENT_CREATED", "EMPLOYEE_ASSIGNMENT",
+                created.getEmployeeAssignmentId(), Map.of(), assignmentSnapshot(created));
+    }
+
     private void validateDates(EmployeeRequest r, LocalDate terminated) {
         if(r.dateOfBirth()!=null && r.hiredOn()!=null && !r.hiredOn().isAfter(r.dateOfBirth()))
             throw new IllegalArgumentException("Ngày vào làm phải sau ngày sinh.");

@@ -71,6 +71,13 @@ public class EmployeeAssignmentEntity {
                 ? EmployeeAssignmentStatus.ENDED : EmployeeAssignmentStatus.ACTIVE;
     }
 
+    public void updatePosition(CinemaEntity cinema, Long departmentId, Long jobPositionId, AppUserEntity actor) {
+        this.cinema = cinema;
+        this.departmentId = departmentId;
+        this.jobPositionId = jobPositionId;
+        this.changedBy = actor;
+    }
+
     public Long getEmployeeAssignmentId() {
         return employeeAssignmentId;
     }

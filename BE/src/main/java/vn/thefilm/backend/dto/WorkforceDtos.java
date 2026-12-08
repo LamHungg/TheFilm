@@ -12,7 +12,7 @@ public final class WorkforceDtos {
             @Past LocalDate dateOfBirth, @Size(max=30) String phone,
             @Email @Size(max=320) String email, LocalDate hiredOn,
             String accountMode, @Email @Size(max=320) String accountEmail,
-            @Size(min=12, max=72) String initialPassword, String roleCode,
+            @Size(min=6, max=72) String initialPassword, String roleCode,
             @NotNull @Positive Long cinemaId, @NotNull @Positive Long departmentId,
             @NotNull @Positive Long jobPositionId) {
         public EmployeeRequest(Long chainId, String employeeCode, String fullName, LocalDate dateOfBirth,
@@ -32,4 +32,8 @@ public final class WorkforceDtos {
     public record CatalogRequest(@NotNull @Positive Long chainId, @NotBlank @Size(max=40) String code,
             @NotBlank @Size(max=150) String name, @NotNull ActiveStatus status) { }
     public record CatalogDto(Long id, Long chainId, String code, String name, ActiveStatus status) { }
+    public record ProvisionAccountRequest(
+            @NotBlank @Email @Size(max = 320) String accountEmail,
+            @NotBlank @Size(min = 6, max = 72) String initialPassword,
+            @NotBlank String roleCode) { }
 }

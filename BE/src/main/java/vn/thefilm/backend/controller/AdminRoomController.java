@@ -4,6 +4,7 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,6 +38,7 @@ import vn.thefilm.backend.security.AdminScopeGuard;
 import vn.thefilm.backend.security.TheFilmUserPrincipal;
 import vn.thefilm.backend.service.AdminActionContext;
 import vn.thefilm.backend.service.AdminRoomService;
+import vn.thefilm.backend.service.impl.AdminGovernanceService;
 
 @RestController
 @RequestMapping("/api/v1/admin")
@@ -45,10 +47,12 @@ public class AdminRoomController {
 
     private final AdminRoomService roomService;
     private final AdminScopeGuard guard;
+    private final AdminGovernanceService governance;
 
-    public AdminRoomController(AdminRoomService roomService, AdminScopeGuard guard) {
+    public AdminRoomController(AdminRoomService roomService, AdminScopeGuard guard, AdminGovernanceService governance) {
         this.roomService = roomService;
         this.guard = guard;
+        this.governance = governance;
     }
 
     // ---- loai phong, loai ghe (ghi chi CHAIN_ADMIN) ----
@@ -62,24 +66,35 @@ public class AdminRoomController {
 
     @PostMapping("/cinemas/{cinemaId}/room-types")
     @PreAuthorize("@adminModuleAccess.canAccess(authentication, 'ROOMS')")
-    public ApiResponse<TypeDto> createRoomType(@PathVariable("cinemaId") Long cinemaId,
+    public ResponseEntity<ApiResponse<?>> createRoomType(@PathVariable("cinemaId") Long cinemaId,
             @Valid @RequestBody RoomTypeRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forCinema(authentication, cinemaId);
-        return ApiResponse.success(roomService.createRoomType(cinemaId, request, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_TYPE_CREATE", cinemaId, null, cinemaId,
+                    "Thêm loại phòng: " + request.typeName(), request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.createRoomType(cinemaId, request, c)));
     }
 
     @PatchMapping("/room-types/{id}/status")
     @PreAuthorize("@adminModuleAccess.canAccess(authentication, 'ROOMS')")
-    public ApiResponse<TypeDto> changeRoomTypeStatus(@PathVariable("id") Long id,
+    public ResponseEntity<ApiResponse<?>> changeRoomTypeStatus(@PathVariable("id") Long id,
             @Valid @RequestBody TypeStatusRequest request,
             Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forRoomType(authentication, id);
-        return ApiResponse.success(roomService.changeRoomTypeStatus(id, ActiveStatus.valueOf(request.status()),
-                ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_TYPE_STATUS", id, null, null,
+                    "Đổi trạng thái loại phòng #" + id + " -> " + request.status(), request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.changeRoomTypeStatus(id, ActiveStatus.valueOf(request.status()), c)));
     }
 
     @GetMapping("/seat-types")
@@ -89,20 +104,33 @@ public class AdminRoomController {
 
     @PostMapping("/seat-types")
     @PreAuthorize("@adminModuleAccess.canAccess(authentication, 'ROOMS')")
-    public ApiResponse<TypeDto> createSeatType(@Valid @RequestBody TypeRequest request,
+    public ResponseEntity<ApiResponse<?>> createSeatType(@Valid @RequestBody TypeRequest request,
+            Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
-        return ApiResponse.success(roomService.createSeatType(request, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "SEAT_TYPE_CREATE", null, null, null,
+                    "Thêm loại ghế: " + request.typeName(), request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.createSeatType(request, c)));
     }
 
     @PatchMapping("/seat-types/{id}/status")
     @PreAuthorize("@adminModuleAccess.canAccess(authentication, 'ROOMS')")
-    public ApiResponse<TypeDto> changeSeatTypeStatus(@PathVariable("id") Long id,
+    public ResponseEntity<ApiResponse<?>> changeSeatTypeStatus(@PathVariable("id") Long id,
             @Valid @RequestBody TypeStatusRequest request,
+            Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
-        return ApiResponse.success(roomService.changeSeatTypeStatus(id, ActiveStatus.valueOf(request.status()),
-                ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "SEAT_TYPE_STATUS", id, null, null,
+                    "Đổi trạng thái loại ghế #" + id + " -> " + request.status(), request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.changeSeatTypeStatus(id, ActiveStatus.valueOf(request.status()), c)));
     }
 
     // ---- phong chieu ----
@@ -115,22 +143,33 @@ public class AdminRoomController {
     }
 
     @PostMapping("/cinemas/{cinemaId}/rooms")
-    public ApiResponse<RoomAdminDto> createRoom(@PathVariable("cinemaId") Long cinemaId,
+    public ResponseEntity<ApiResponse<?>> createRoom(@PathVariable("cinemaId") Long cinemaId,
             @Valid @RequestBody RoomCreateRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forCinema(authentication, cinemaId);
-        return ApiResponse.success(roomService.createRoom(cinemaId, request, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_CREATE", cinemaId, null, cinemaId,
+                    "Tạo phòng chiếu mới: " + request.roomName() + " (" + request.roomCode() + ")", request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.createRoom(cinemaId, request, c)));
     }
 
     @PatchMapping("/rooms/{roomId}/status")
-    public ApiResponse<RoomAdminDto> changeRoomStatus(@PathVariable("roomId") Long roomId,
+    public ResponseEntity<ApiResponse<?>> changeRoomStatus(@PathVariable("roomId") Long roomId,
             @Valid @RequestBody RoomStatusRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forRoom(authentication, roomId);
-        return ApiResponse.success(roomService.changeRoomStatus(roomId, request.status(),
-                ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_STATUS", roomId, null, null,
+                    "Đổi trạng thái phòng #" + roomId + " -> " + request.status(), request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.changeRoomStatus(roomId, request.status(), c)));
     }
 
     // ---- so do ghe ----
@@ -143,40 +182,62 @@ public class AdminRoomController {
     }
 
     @PostMapping("/rooms/{roomId}/layouts")
-    public ApiResponse<LayoutDto> createLayout(@PathVariable("roomId") Long roomId,
+    public ResponseEntity<ApiResponse<?>> createLayout(@PathVariable("roomId") Long roomId,
             @Valid @RequestBody LayoutCreateRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forRoom(authentication, roomId);
-        return ApiResponse.success(roomService.createLayout(roomId, request, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_LAYOUT_CREATE", roomId, null, null,
+                    "Tạo sơ đồ ghế mới cho phòng #" + roomId, request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.createLayout(roomId, request, c)));
     }
 
     @PostMapping("/rooms/{roomId}/layouts/activate")
-    public ApiResponse<LayoutDto> createAndActivateLayout(@PathVariable("roomId") Long roomId,
+    public ResponseEntity<ApiResponse<?>> createAndActivateLayout(@PathVariable("roomId") Long roomId,
             @Valid @RequestBody LayoutCreateRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forRoom(authentication, roomId);
-        return ApiResponse.success(roomService.createAndActivateLayout(roomId, request,
-                ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_LAYOUT_ACTIVATE_NEW", roomId, null, null,
+                    "Tạo & kích hoạt sơ đồ ghế phòng #" + roomId, request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.createAndActivateLayout(roomId, request, c)));
     }
 
     @PostMapping("/rooms/{roomId}/layouts/alignment")
-    public ApiResponse<LayoutDto> createAlignedRevision(@PathVariable("roomId") Long roomId,
+    public ResponseEntity<ApiResponse<?>> createAlignedRevision(@PathVariable("roomId") Long roomId,
             @Valid @RequestBody LayoutAlignmentRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forRoom(authentication, roomId);
-        return ApiResponse.success(roomService.createAlignedRevision(roomId, request,
-                ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_LAYOUT_ALIGNMENT", roomId, null, null,
+                    "Căn chỉnh lại sơ đồ ghế phòng #" + roomId, request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.createAlignedRevision(roomId, request, c)));
     }
 
     @PostMapping("/layouts/{layoutId}/activate")
-    public ApiResponse<LayoutDto> activateLayout(@PathVariable("layoutId") Long layoutId,
+    public ResponseEntity<ApiResponse<?>> activateLayout(@PathVariable("layoutId") Long layoutId,
             Authentication authentication, @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forLayout(authentication, layoutId);
-        return ApiResponse.success(roomService.activateLayout(layoutId, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "ROOM_LAYOUT_ACTIVATE", layoutId, null, null,
+                    "Kích hoạt sơ đồ ghế #" + layoutId, java.util.Map.of("layoutId", layoutId), principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.activateLayout(layoutId, c)));
     }
 
     @GetMapping("/layouts/{layoutId}/seats")
@@ -187,12 +248,18 @@ public class AdminRoomController {
     }
 
     @PutMapping("/seats/{seatId}")
-    public ApiResponse<RoomSeatDto> updateSeat(@PathVariable("seatId") Long seatId,
+    public ResponseEntity<ApiResponse<?>> updateSeat(@PathVariable("seatId") Long seatId,
             @Valid @RequestBody SeatUpdateRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forSeat(authentication, seatId);
-        return ApiResponse.success(roomService.updateSeat(seatId, request, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "SEAT_UPDATE", seatId, null, null,
+                    "Cập nhật thuộc tính ghế #" + seatId, request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.updateSeat(seatId, request, c)));
     }
 
     // ---- bao tri ghe ----
@@ -205,20 +272,32 @@ public class AdminRoomController {
     }
 
     @PostMapping("/seats/{seatId}/maintenance")
-    public ApiResponse<MaintenanceDto> addMaintenance(@PathVariable("seatId") Long seatId,
+    public ResponseEntity<ApiResponse<?>> addMaintenance(@PathVariable("seatId") Long seatId,
             @Valid @RequestBody MaintenanceRequest request, Authentication authentication,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forSeat(authentication, seatId);
-        return ApiResponse.success(roomService.addMaintenance(seatId, request, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "SEAT_MAINTENANCE_ADD", seatId, null, null,
+                    "Báo bảo trì ghế #" + seatId + ": " + request.reason(), request, principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.addMaintenance(seatId, request, c)));
     }
 
     @PostMapping("/maintenance/{id}/resolve")
-    public ApiResponse<MaintenanceDto> resolveMaintenance(@PathVariable("id") Long id,
+    public ResponseEntity<ApiResponse<?>> resolveMaintenance(@PathVariable("id") Long id,
             Authentication authentication, @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
         guard.forMaintenance(authentication, id);
-        return ApiResponse.success(roomService.resolveMaintenance(id, ctx(principal, traceId, http)));
+        AdminActionContext c = ctx(principal, traceId, http);
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "ROOMS", "SEAT_MAINTENANCE_RESOLVE", id, null, null,
+                    "Hoàn tất bảo trì ghế #" + id, java.util.Map.of("maintenanceId", id), principal, c)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(roomService.resolveMaintenance(id, c)));
     }
 
     private AdminActionContext ctx(TheFilmUserPrincipal principal, String traceId, HttpServletRequest http) {

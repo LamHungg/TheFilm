@@ -1,5 +1,7 @@
 package vn.thefilm.backend.service.impl;
 
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -65,10 +67,42 @@ public class DepartmentPermissionServiceImpl implements DepartmentPermissionServ
                 """).setParameter("departmentId", department.getId()).getResultList();
         List<ModulePermission> result = new ArrayList<>();
         for (Object[] row : rows) {
-            result.add(new ModulePermission((String) row[0], (String) row[1], (String) row[2],
+            result.add(new ModulePermission((String) row[0], repairMojibake((String) row[1]), repairMojibake((String) row[2]),
                     ((Number) row[3]).intValue(), ((Number) row[4]).intValue() == 1));
         }
         return result;
+    }
+
+    private String repairMojibake(String value) {
+        if (value == null || value.isBlank()) return value;
+        if (!value.contains("Ã") && !value.contains("Â") && !value.contains("á»")
+                && !value.contains("áº") && !value.contains("Ä")) {
+            return value;
+        }
+        try {
+            byte[] bytes = toCp1252OrLatin1Bytes(value);
+            if (bytes == null) return value;
+            String decoded = new String(bytes, StandardCharsets.UTF_8);
+            return decoded.indexOf('\uFFFD') >= 0 ? value : decoded;
+        } catch (Exception ignored) {
+            return value;
+        }
+    }
+
+    private byte[] toCp1252OrLatin1Bytes(String value) {
+        var cp1252Encoder = Charset.forName("windows-1252").newEncoder();
+        byte[] out = new byte[value.length()];
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0xFF) {
+                out[i] = (byte) c;
+            } else if (cp1252Encoder.canEncode(c)) {
+                out[i] = String.valueOf(c).getBytes(Charset.forName("windows-1252"))[0];
+            } else {
+                return null;
+            }
+        }
+        return out;
     }
 
     @Override
