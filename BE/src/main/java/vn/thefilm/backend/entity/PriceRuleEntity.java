@@ -2,17 +2,24 @@ package vn.thefilm.backend.entity;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.ElementCollection;
 
 import vn.thefilm.backend.enums.ApprovalStatus;
 
@@ -28,6 +35,10 @@ public class PriceRuleEntity {
     @Column(name = "film_id") private Long filmId;
     @Column(name = "screening_type_code", length = 40) private String screeningTypeCode;
     @Column(name = "weekday_no") private Integer weekdayNo;
+    @ElementCollection
+    @CollectionTable(name = "price_rule_weekday", joinColumns = @JoinColumn(name = "price_rule_id"))
+    @Column(name = "weekday_no", nullable = false)
+    private Set<Integer> weekdayNos = new LinkedHashSet<>();
     @Column(name = "valid_from", nullable = false) private OffsetDateTime validFrom;
     @Column(name = "valid_to") private OffsetDateTime validTo;
     @Column(name = "base_price", nullable = false, precision = 18, scale = 2) private BigDecimal basePrice;
@@ -65,6 +76,27 @@ public class PriceRuleEntity {
         this.createdBy = createdBy;
     }
     public void changeApprovalStatus(ApprovalStatus status) { this.approvalStatus = status; }
+    public void replaceWeekdayNos(Collection<Integer> values) {
+        weekdayNos.clear();
+        if (values != null) weekdayNos.addAll(values);
+    }
+    public void updateDetails(Long cinemaId, Long roomTypeId, Long seatTypeId, Long filmId,
+            String screeningTypeCode, Integer weekdayNo, OffsetDateTime validFrom, OffsetDateTime validTo,
+            BigDecimal basePrice, Integer priorityNo) {
+        this.cinemaId = cinemaId;
+        this.roomTypeId = roomTypeId;
+        this.seatTypeId = seatTypeId;
+        this.filmId = filmId;
+        this.screeningTypeCode = screeningTypeCode;
+        this.weekdayNo = weekdayNo;
+        this.validFrom = validFrom;
+        this.validTo = validTo;
+        this.basePrice = basePrice;
+        this.priorityNo = priorityNo == null ? 100 : priorityNo;
+        if (approvalStatus == ApprovalStatus.REJECTED) {
+            approvalStatus = ApprovalStatus.DRAFT;
+        }
+    }
     public Long getPriceRuleId() { return priceRuleId; }
     public String getRuleCode() { return ruleCode; }
     public Long getCinemaId() { return cinemaId; }
@@ -73,6 +105,11 @@ public class PriceRuleEntity {
     public Long getFilmId() { return filmId; }
     public String getScreeningTypeCode() { return screeningTypeCode; }
     public Integer getWeekdayNo() { return weekdayNo; }
+    public List<Integer> getWeekdayNos() {
+        if (weekdayNos != null && !weekdayNos.isEmpty()) return weekdayNos.stream().sorted().toList();
+        if (weekdayNo != null) return List.of(weekdayNo);
+        return List.of(1, 2, 3, 4, 5, 6, 7);
+    }
     public OffsetDateTime getValidFrom() { return validFrom; }
     public OffsetDateTime getValidTo() { return validTo; }
     public BigDecimal getBasePrice() { return basePrice; }

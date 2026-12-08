@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,6 +51,17 @@ public class AdminPriceRuleController {
             @RequestHeader(value = "X-Request-Id", required = false) String traceId,
             HttpServletRequest http) {
         return ApiResponse.success(priceRuleService.create(request,
+                AdminActionContext.of(principal, traceId, http.getRemoteAddr())));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<PriceRuleDto> update(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody PriceRuleRequest request,
+            @AuthenticationPrincipal TheFilmUserPrincipal principal,
+            @RequestHeader(value = "X-Request-Id", required = false) String traceId,
+            HttpServletRequest http) {
+        return ApiResponse.success(priceRuleService.update(id, request,
                 AdminActionContext.of(principal, traceId, http.getRemoteAddr())));
     }
 

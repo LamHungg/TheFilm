@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,8 +25,7 @@ public final class AdminPromotionDtos {
             @NotNull OffsetDateTime validFrom,
             @NotNull OffsetDateTime validTo,
             Boolean stackable,
-            @NotBlank @Size(max = 60) @Pattern(regexp = "[A-Za-z0-9_-]+") String voucherPrefix,
-            @NotNull @Min(1) @Max(5000) Integer voucherCount) { }
+            @NotBlank @Size(max = 60) @Pattern(regexp = "[A-Za-z0-9_-]+") String voucherPrefix) { }
 
     public record CampaignUpdateRequest(
             @NotBlank @Size(max = 200) String campaignName,
@@ -53,10 +51,6 @@ public final class AdminPromotionDtos {
 
     public record VoucherDto(Long voucherId, String voucherCode, String status,
             OffsetDateTime validFrom, OffsetDateTime validTo, OffsetDateTime createdAt) { }
-
-    public record AddVouchersRequest(
-            @NotBlank @Size(max = 60) @Pattern(regexp = "[A-Za-z0-9_-]+") String voucherPrefix,
-            @NotNull @Min(1) @Max(5000) Integer quantity) { }
 
     public record VoucherStatusRequest(@NotBlank @Pattern(regexp = "CANCELLED") String status) { }
 }

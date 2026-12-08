@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import vn.thefilm.backend.dto.AdminPromotionDtos.AddVouchersRequest;
 import vn.thefilm.backend.dto.AdminPromotionDtos.CampaignDto;
 import vn.thefilm.backend.dto.AdminPromotionDtos.CampaignRequest;
 import vn.thefilm.backend.dto.AdminPromotionDtos.CampaignStatusRequest;
@@ -70,13 +69,6 @@ public class AdminPromotionController {
     @GetMapping("/{id}/vouchers")
     public ApiResponse<List<VoucherDto>> listVouchers(@PathVariable long id) {
         return ApiResponse.success(promotions.listVouchers(id));
-    }
-
-    @PostMapping("/{id}/vouchers")
-    public ApiResponse<List<VoucherDto>> addVouchers(@PathVariable long id,
-            @Valid @RequestBody AddVouchersRequest request, @AuthenticationPrincipal TheFilmUserPrincipal principal,
-            @RequestHeader(value = "X-Request-Id", required = false) String traceId, HttpServletRequest http) {
-        return ApiResponse.success(promotions.addVouchers(id, request, context(principal, traceId, http)));
     }
 
     @PatchMapping("/vouchers/{voucherId}/status")

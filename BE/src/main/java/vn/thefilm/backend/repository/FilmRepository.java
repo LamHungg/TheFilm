@@ -31,10 +31,27 @@ public interface FilmRepository extends JpaRepository<FilmEntity, Long> {
                            OR LOWER(f.filmCode) LIKE :keyword)
                       AND (
                            :status = 'ALL'
-                           OR (:status = 'NOW_SHOWING' AND EXISTS (
-                               SELECT s.screeningId FROM ScreeningEntity s
-                               WHERE s.film = f AND s.status = :onSaleStatus AND s.startsAt >= :now
-                           ))
+                           OR (:status = 'NOW_SHOWING'
+                               AND (
+                                   EXISTS (
+                                       SELECT s.screeningId FROM ScreeningEntity s
+                                       WHERE s.film = f
+                                         AND s.status = :onSaleStatus
+                                         AND s.startsAt >= :now
+                                         AND s.startsAt < :tomorrowStart
+                                   )
+                                   OR (EXISTS (
+                                       SELECT s.screeningId FROM ScreeningEntity s
+                                       WHERE s.film = f
+                                         AND s.status IN (:onSaleStatus, :completedStatus)
+                                         AND s.startsAt < :now
+                                   ) AND EXISTS (
+                                       SELECT s.screeningId FROM ScreeningEntity s
+                                       WHERE s.film = f
+                                         AND s.status IN (:scheduledStatus, :onSaleStatus)
+                                         AND s.startsAt >= :now
+                                   ))
+                               ))
                            OR (:status = 'COMING_SOON'
                                AND EXISTS (
                                    SELECT s.screeningId FROM ScreeningEntity s
@@ -44,8 +61,22 @@ public interface FilmRepository extends JpaRepository<FilmEntity, Long> {
                                )
                                AND NOT EXISTS (
                                    SELECT s.screeningId FROM ScreeningEntity s
-                                   WHERE s.film = f AND s.status = :onSaleStatus AND s.startsAt >= :now
+                                   WHERE s.film = f
+                                     AND s.status IN (:onSaleStatus, :completedStatus)
+                                     AND s.startsAt < :now
+                               )
+                               AND NOT EXISTS (
+                                   SELECT s.screeningId FROM ScreeningEntity s
+                                   WHERE s.film = f
+                                     AND s.status = :onSaleStatus
+                                     AND s.startsAt >= :now
+                                     AND s.startsAt < :tomorrowStart
                                ))
+                           OR (:status = 'NOT_SCHEDULED' AND NOT EXISTS (
+                               SELECT s.screeningId FROM ScreeningEntity s
+                               WHERE s.film = f
+                                 AND s.status IN (:scheduledStatus, :onSaleStatus, :completedStatus)
+                           ))
                       )
                     ORDER BY f.titleLocal, f.filmId
                     """,
@@ -59,10 +90,27 @@ public interface FilmRepository extends JpaRepository<FilmEntity, Long> {
                            OR LOWER(f.filmCode) LIKE :keyword)
                       AND (
                            :status = 'ALL'
-                           OR (:status = 'NOW_SHOWING' AND EXISTS (
-                               SELECT s.screeningId FROM ScreeningEntity s
-                               WHERE s.film = f AND s.status = :onSaleStatus AND s.startsAt >= :now
-                           ))
+                           OR (:status = 'NOW_SHOWING'
+                               AND (
+                                   EXISTS (
+                                       SELECT s.screeningId FROM ScreeningEntity s
+                                       WHERE s.film = f
+                                         AND s.status = :onSaleStatus
+                                         AND s.startsAt >= :now
+                                         AND s.startsAt < :tomorrowStart
+                                   )
+                                   OR (EXISTS (
+                                       SELECT s.screeningId FROM ScreeningEntity s
+                                       WHERE s.film = f
+                                         AND s.status IN (:onSaleStatus, :completedStatus)
+                                         AND s.startsAt < :now
+                                   ) AND EXISTS (
+                                       SELECT s.screeningId FROM ScreeningEntity s
+                                       WHERE s.film = f
+                                         AND s.status IN (:scheduledStatus, :onSaleStatus)
+                                         AND s.startsAt >= :now
+                                   ))
+                               ))
                            OR (:status = 'COMING_SOON'
                                AND EXISTS (
                                    SELECT s.screeningId FROM ScreeningEntity s
@@ -72,17 +120,33 @@ public interface FilmRepository extends JpaRepository<FilmEntity, Long> {
                                )
                                AND NOT EXISTS (
                                    SELECT s.screeningId FROM ScreeningEntity s
-                                   WHERE s.film = f AND s.status = :onSaleStatus AND s.startsAt >= :now
+                                   WHERE s.film = f
+                                     AND s.status IN (:onSaleStatus, :completedStatus)
+                                     AND s.startsAt < :now
+                               )
+                               AND NOT EXISTS (
+                                   SELECT s.screeningId FROM ScreeningEntity s
+                                   WHERE s.film = f
+                                     AND s.status = :onSaleStatus
+                                     AND s.startsAt >= :now
+                                     AND s.startsAt < :tomorrowStart
                                ))
+                           OR (:status = 'NOT_SCHEDULED' AND NOT EXISTS (
+                               SELECT s.screeningId FROM ScreeningEntity s
+                               WHERE s.film = f
+                                 AND s.status IN (:scheduledStatus, :onSaleStatus, :completedStatus)
+                           ))
                       )
                     """)
     Page<Long> searchPublishedFilmIds(
             @Param("keyword") String keyword,
             @Param("status") String status,
             @Param("now") OffsetDateTime now,
+            @Param("tomorrowStart") OffsetDateTime tomorrowStart,
             @Param("approvedFilmStatus") FilmApprovalStatus approvedFilmStatus,
             @Param("onSaleStatus") ScreeningStatus onSaleStatus,
             @Param("scheduledStatus") ScreeningStatus scheduledStatus,
+            @Param("completedStatus") ScreeningStatus completedStatus,
             Pageable pageable);
 
     @EntityGraph(attributePaths = {"ageClassification", "genres"})
@@ -107,13 +171,45 @@ public interface FilmRepository extends JpaRepository<FilmEntity, Long> {
                        WHERE s.film_id = f.film_id
                          AND s.status = 'ON_SALE'
                          AND s.starts_at >= :now
+                         AND s.starts_at < :tomorrowStart
+                     ) OR (
+                       EXISTS (
+                         SELECT 1 FROM screening s
+                         WHERE s.film_id = f.film_id
+                           AND s.status IN ('ON_SALE', 'COMPLETED')
+                           AND s.starts_at < :now
+                       )
+                       AND EXISTS (
+                         SELECT 1 FROM screening s
+                         WHERE s.film_id = f.film_id
+                           AND s.status IN ('SCHEDULED', 'ON_SALE')
+                           AND s.starts_at >= :now
+                       )
                      ) THEN 'NOW_SHOWING'
                      WHEN EXISTS (
                        SELECT 1 FROM screening s
                        WHERE s.film_id = f.film_id
                          AND s.status IN ('SCHEDULED', 'ON_SALE')
                          AND s.starts_at >= :now
+                     )
+                     AND NOT EXISTS (
+                       SELECT 1 FROM screening s
+                       WHERE s.film_id = f.film_id
+                         AND s.status IN ('ON_SALE', 'COMPLETED')
+                         AND s.starts_at < :now
+                     )
+                     AND NOT EXISTS (
+                       SELECT 1 FROM screening s
+                       WHERE s.film_id = f.film_id
+                         AND s.status = 'ON_SALE'
+                         AND s.starts_at >= :now
+                         AND s.starts_at < :tomorrowStart
                      ) THEN 'COMING_SOON'
+                     WHEN NOT EXISTS (
+                       SELECT 1 FROM screening s
+                       WHERE s.film_id = f.film_id
+                         AND s.status IN ('SCHEDULED', 'ON_SALE', 'COMPLETED')
+                     ) THEN 'NOT_SCHEDULED'
                      ELSE 'APPROVED'
                    END AS "catalogStatus"
             FROM film f
@@ -121,7 +217,8 @@ public interface FilmRepository extends JpaRepository<FilmEntity, Long> {
             """, nativeQuery = true)
     List<FilmCatalogStatusProjection> findCatalogStatuses(
             @Param("filmIds") Collection<Long> filmIds,
-            @Param("now") OffsetDateTime now);
+            @Param("now") OffsetDateTime now,
+            @Param("tomorrowStart") OffsetDateTime tomorrowStart);
 
     boolean existsByFilmCode(String filmCode);
 

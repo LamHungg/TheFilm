@@ -1,9 +1,11 @@
 package vn.thefilm.backend.service.impl;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -70,6 +72,56 @@ public class AdminPriceRuleServiceImpl implements AdminPriceRuleService {
         if (priceRuleRepository.findByRuleCode(code).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ma quy tac gia da ton tai: " + code);
         }
+        validateRequest(request);
+        String screeningType = request.screeningTypeCode() == null || request.screeningTypeCode().isBlank()
+                ? null
+                : request.screeningTypeCode().trim();
+        Set<Integer> weekdays = resolveWeekdays(request);
+        PriceRuleEntity rule = new PriceRuleEntity(code, request.cinemaId(),
+                request.roomTypeId(), request.seatTypeId(), request.filmId(), screeningType,
+                legacyWeekday(weekdays),
+                request.validFrom(), request.validTo(), request.basePrice(), request.priorityNo(),
+                ApprovalStatus.DRAFT, ctx.actorUserId());
+        rule.replaceWeekdayNos(collectionWeekdays(weekdays));
+        PriceRuleEntity saved = priceRuleRepository.save(rule);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("ruleCode", code);
+        after.put("basePrice", request.basePrice().toPlainString());
+        after.put("seatTypeId", request.seatTypeId());
+        if (request.filmId() != null) after.put("filmId", request.filmId());
+        audit.record(ctx, "PRICE_RULE_CREATE", "PRICE_RULE", saved.getPriceRuleId(), null, after);
+        return toDto(saved);
+    }
+
+    @Override
+    @Transactional
+    public PriceRuleDto update(Long priceRuleId, PriceRuleRequest request, AdminActionContext ctx) {
+        PriceRuleEntity rule = priceRuleRepository.findById(priceRuleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay quy tac gia " + priceRuleId));
+        if (rule.getApprovalStatus() == ApprovalStatus.RETIRED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Quy tac da ngung ap dung khong the chinh sua.");
+        }
+        if (!rule.getRuleCode().equals(request.ruleCode().trim())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khong the thay doi ma quy tac gia.");
+        }
+        validateRequest(request);
+
+        Map<String, Object> before = ruleSnapshot(rule);
+        String screeningType = request.screeningTypeCode() == null || request.screeningTypeCode().isBlank()
+                ? null
+                : request.screeningTypeCode().trim();
+        Set<Integer> weekdays = resolveWeekdays(request);
+        rule.updateDetails(request.cinemaId(), request.roomTypeId(), request.seatTypeId(), request.filmId(),
+                screeningType, legacyWeekday(weekdays), request.validFrom(), request.validTo(), request.basePrice(),
+                request.priorityNo());
+        rule.replaceWeekdayNos(collectionWeekdays(weekdays));
+        priceRuleRepository.save(rule);
+        Map<String, Object> after = ruleSnapshot(rule);
+        audit.record(ctx, "PRICE_RULE_UPDATE", "PRICE_RULE", priceRuleId, before, after);
+        return toDto(rule);
+    }
+
+    private void validateRequest(PriceRuleRequest request) {
         if (request.validTo() != null && !request.validTo().isAfter(request.validFrom())) {
             throw new IllegalArgumentException("validTo phai sau validFrom");
         }
@@ -91,20 +143,54 @@ public class AdminPriceRuleServiceImpl implements AdminPriceRuleService {
         if (request.filmId() != null && !filmRepository.existsById(request.filmId())) {
             throw new ResourceNotFoundException("Khong tim thay phim " + request.filmId());
         }
-        String screeningType = request.screeningTypeCode() == null || request.screeningTypeCode().isBlank()
-                ? null
-                : request.screeningTypeCode().trim();
-        PriceRuleEntity saved = priceRuleRepository.save(new PriceRuleEntity(code, request.cinemaId(),
-                request.roomTypeId(), request.seatTypeId(), request.filmId(), screeningType, request.weekdayNo(),
-                request.validFrom(), request.validTo(), request.basePrice(), request.priorityNo(),
-                ApprovalStatus.DRAFT, ctx.actorUserId()));
-        Map<String, Object> after = new LinkedHashMap<>();
-        after.put("ruleCode", code);
-        after.put("basePrice", request.basePrice().toPlainString());
-        after.put("seatTypeId", request.seatTypeId());
-        if (request.filmId() != null) after.put("filmId", request.filmId());
-        audit.record(ctx, "PRICE_RULE_CREATE", "PRICE_RULE", saved.getPriceRuleId(), null, after);
-        return toDto(saved);
+    }
+
+    private Set<Integer> resolveWeekdays(PriceRuleRequest request) {
+        if (request.weekdayNos() == null) {
+            return request.weekdayNo() == null ? allWeekdays() : Set.of(request.weekdayNo());
+        }
+        if (request.weekdayNos().stream().anyMatch(day -> day == null || day < 1 || day > 7)) {
+            throw new IllegalArgumentException("Ngày áp dụng phải nằm trong khoảng Thứ Hai đến Chủ nhật.");
+        }
+        Set<Integer> weekdays = new TreeSet<>(request.weekdayNos());
+        if (weekdays.size() != request.weekdayNos().size()) {
+            throw new IllegalArgumentException("Danh sách thứ áp dụng không được trùng.");
+        }
+        if (request.weekdayNo() != null && !request.weekdayNos().isEmpty()) {
+            throw new IllegalArgumentException("Chỉ gửi weekdayNo hoặc weekdayNos, không gửi đồng thời cả hai.");
+        }
+        return weekdays.isEmpty() ? allWeekdays() : weekdays;
+    }
+
+    private Set<Integer> allWeekdays() {
+        return Set.of(1, 2, 3, 4, 5, 6, 7);
+    }
+
+    private Integer legacyWeekday(Set<Integer> weekdays) {
+        return weekdays.size() == 1 ? weekdays.iterator().next() : null;
+    }
+
+    private Set<Integer> collectionWeekdays(Set<Integer> weekdays) {
+        if (weekdays.size() == 1 || weekdays.size() == 7) return Set.of();
+        return new LinkedHashSet<>(weekdays);
+    }
+
+    private Map<String, Object> ruleSnapshot(PriceRuleEntity rule) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("ruleCode", rule.getRuleCode());
+        snapshot.put("cinemaId", rule.getCinemaId());
+        snapshot.put("roomTypeId", rule.getRoomTypeId());
+        snapshot.put("seatTypeId", rule.getSeatTypeId());
+        snapshot.put("filmId", rule.getFilmId());
+        snapshot.put("screeningTypeCode", rule.getScreeningTypeCode());
+        snapshot.put("weekdayNo", rule.getWeekdayNo());
+        snapshot.put("weekdayNos", rule.getWeekdayNos());
+        snapshot.put("validFrom", rule.getValidFrom());
+        snapshot.put("validTo", rule.getValidTo());
+        snapshot.put("basePrice", rule.getBasePrice().toPlainString());
+        snapshot.put("priorityNo", rule.getPriorityNo());
+        snapshot.put("approvalStatus", rule.getApprovalStatus().name());
+        return snapshot;
     }
 
     @Override
@@ -129,7 +215,8 @@ public class AdminPriceRuleServiceImpl implements AdminPriceRuleService {
 
     private PriceRuleDto toDto(PriceRuleEntity r) {
         return new PriceRuleDto(r.getPriceRuleId(), r.getRuleCode(), r.getCinemaId(), r.getRoomTypeId(),
-                r.getSeatTypeId(), r.getFilmId(), r.getScreeningTypeCode(), r.getWeekdayNo(), r.getValidFrom(), r.getValidTo(),
+                r.getSeatTypeId(), r.getFilmId(), r.getScreeningTypeCode(), r.getWeekdayNo(), r.getWeekdayNos(),
+                r.getValidFrom(), r.getValidTo(),
                 r.getBasePrice(), r.getPriorityNo(), r.getApprovalStatus());
     }
 }

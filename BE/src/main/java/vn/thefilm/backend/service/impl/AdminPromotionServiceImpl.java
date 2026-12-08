@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import vn.thefilm.backend.dto.AdminPromotionDtos.AddVouchersRequest;
 import vn.thefilm.backend.dto.AdminPromotionDtos.CampaignDto;
 import vn.thefilm.backend.dto.AdminPromotionDtos.CampaignRequest;
 import vn.thefilm.backend.dto.AdminPromotionDtos.CampaignStatusRequest;
@@ -99,11 +98,11 @@ public class AdminPromotionServiceImpl implements AdminPromotionService {
                 Boolean.TRUE.equals(request.stackable()) ? "Y" : "N");
         long campaignId = jdbc.queryForObject("SELECT promo_campaign_id FROM promo_campaign WHERE campaign_code=?",
                 Long.class, campaignCode);
-        insertVouchers(campaignId, request.voucherPrefix(), request.voucherCount());
+        String voucherCode = insertVoucher(campaignId, request.voucherPrefix());
         audit.record(context, "PROMOTION_CREATE", "PROMO_CAMPAIGN", campaignId, null,
                 Map.of("campaignCode", campaignCode,
                         "campaignName", request.campaignName().trim(), "discountType", request.discountType(),
-                        "discountValue", request.discountValue(), "voucherCount", request.voucherCount()));
+                        "discountValue", request.discountValue(), "voucherCode", voucherCode));
         return findCampaign(campaignId);
     }
 
@@ -189,20 +188,6 @@ public class AdminPromotionServiceImpl implements AdminPromotionService {
 
     @Override
     @Transactional
-    public List<VoucherDto> addVouchers(long campaignId, AddVouchersRequest request, AdminActionContext context) {
-        CampaignDto campaign = findCampaign(campaignId);
-        if ("CANCELLED".equals(campaign.status()) || "EXPIRED".equals(campaign.status())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Không thể cấp thêm mã cho chiến dịch đã kết thúc.");
-        }
-        insertVouchers(campaignId, request.voucherPrefix(), request.quantity());
-        audit.record(context, "PROMOTION_VOUCHERS_ISSUE", "PROMO_CAMPAIGN", campaignId, null,
-                Map.of("voucherPrefix", request.voucherPrefix().trim().toUpperCase(Locale.ROOT),
-                        "quantity", request.quantity()));
-        return listVouchers(campaignId);
-    }
-
-    @Override
-    @Transactional
     public VoucherDto changeVoucherStatus(long voucherId, VoucherStatusRequest request, AdminActionContext context) {
         List<VoucherDto> current = jdbc.query("SELECT voucher_id, voucher_code, status, valid_from, valid_to, created_at "
                 + "FROM promo_voucher WHERE voucher_id=? FOR UPDATE", VOUCHER_MAPPER, voucherId);
@@ -232,16 +217,13 @@ public class AdminPromotionServiceImpl implements AdminPromotionService {
         return rows.get(0);
     }
 
-    private void insertVouchers(long campaignId, String prefix, int quantity) {
+    private String insertVoucher(long campaignId, String prefix) {
         String cleanPrefix = prefix.trim().toUpperCase(Locale.ROOT);
-        java.util.ArrayList<Object[]> values = new java.util.ArrayList<>(quantity);
-        for (int i = 0; i < quantity; i++) {
-            String code = cleanPrefix + "-" + UUID.randomUUID().toString().replace("-", "")
-                    .substring(0, 10).toUpperCase(Locale.ROOT);
-            values.add(new Object[] { campaignId, code });
-        }
-        jdbc.batchUpdate("INSERT INTO promo_voucher (promo_campaign_id, voucher_code, status) VALUES (?, ?, 'ACTIVE')",
-                values);
+        String code = cleanPrefix + "-" + UUID.randomUUID().toString().replace("-", "")
+                .substring(0, 10).toUpperCase(Locale.ROOT);
+        jdbc.update("INSERT INTO promo_voucher (promo_campaign_id, voucher_code, status) VALUES (?, ?, 'ACTIVE')",
+                campaignId, code);
+        return code;
     }
 
     private static void validateDiscount(String type, BigDecimal value, BigDecimal maxDiscount) {

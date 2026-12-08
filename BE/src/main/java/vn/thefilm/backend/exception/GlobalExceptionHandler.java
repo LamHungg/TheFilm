@@ -46,10 +46,44 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException exception) {
         String message = exception.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .map(error -> fieldLabel(error.getField()) + ": " + validationMessage(error.getDefaultMessage()))
                 .collect(Collectors.joining("; "));
         return ResponseEntity.badRequest()
                 .body(ApiResponse.failure("VALIDATION_FAILED", message));
+    }
+
+    private static String fieldLabel(String field) {
+        return switch (field) {
+            case "campaignName" -> "Tên chiến dịch";
+            case "discountType" -> "Loại giảm giá";
+            case "discountValue" -> "Mức giảm";
+            case "minimumOrderAmount" -> "Áp dụng cho đơn từ";
+            case "maxDiscount" -> "Giảm tối đa mỗi đơn";
+            case "budgetAmount" -> "Ngân sách chiến dịch";
+            case "usageLimit" -> "Tổng lượt dùng";
+            case "perCustomerLimit" -> "Lượt dùng mỗi khách";
+            case "validFrom" -> "Thời điểm bắt đầu";
+            case "validTo" -> "Thời điểm kết thúc";
+            case "stackable" -> "Cộng dồn ưu đãi";
+            case "voucherPrefix" -> "Tiền tố voucher";
+            case "voucherCount" -> "Số mã voucher";
+            case "status" -> "Trạng thái";
+            default -> field.replaceAll("([a-z])([A-Z])", "$1 $2");
+        };
+    }
+
+    private static String validationMessage(String message) {
+        if (message == null) return "không hợp lệ.";
+        if (message.equals("must not be null") || message.equals("must not be blank")
+                || message.equals("must not be empty")) return "không được để trống.";
+        if (message.startsWith("must be greater than or equal to ")) {
+            return "phải lớn hơn hoặc bằng " + message.substring("must be greater than or equal to ".length()) + ".";
+        }
+        if (message.startsWith("must be less than or equal to ")) {
+            return "phải nhỏ hơn hoặc bằng " + message.substring("must be less than or equal to ".length()) + ".";
+        }
+        if (message.startsWith("must match ")) return "không đúng định dạng.";
+        return message;
     }
 
     @ExceptionHandler({jakarta.validation.ConstraintViolationException.class,

@@ -12,5 +12,7 @@ public interface AdminPriceRuleService {
 
     PriceRuleDto create(PriceRuleRequest request, AdminActionContext ctx);
 
+    PriceRuleDto update(Long priceRuleId, PriceRuleRequest request, AdminActionContext ctx);
+
     PriceRuleDto changeStatus(Long priceRuleId, ApprovalStatus status, AdminActionContext ctx);
 }

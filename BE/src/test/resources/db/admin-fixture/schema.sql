@@ -147,6 +147,14 @@ CREATE TABLE price_rule (
     CONSTRAINT ck_price_rule_dates CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
 
+CREATE TABLE price_rule_weekday (
+    price_rule_id BIGINT NOT NULL,
+    weekday_no INTEGER NOT NULL,
+    PRIMARY KEY (price_rule_id, weekday_no),
+    FOREIGN KEY (price_rule_id) REFERENCES price_rule (price_rule_id) ON DELETE CASCADE,
+    CHECK (weekday_no BETWEEN 1 AND 7)
+);
+
 CREATE TABLE promo_campaign (
     promo_campaign_id BIGINT PRIMARY KEY,
     campaign_code VARCHAR(40) NOT NULL UNIQUE,

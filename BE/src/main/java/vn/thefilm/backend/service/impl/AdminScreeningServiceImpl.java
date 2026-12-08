@@ -345,7 +345,7 @@ public class AdminScreeningServiceImpl implements AdminScreeningService {
 
     private ScreeningAdminDto toDto(ScreeningEntity s) {
         return new ScreeningAdminDto(s.getScreeningId(), s.getCinema().getCinemaId(), s.getRoom().getRoomId(),
-                s.getRoom().getRoomName(), s.getFilm().getFilmId(), s.getFilm().getTitleLocal(),
+                s.getRoom().getRoomName(), s.getFilm().getFilmId(), s.getFilm().getTitleLocal(), s.getFilm().getPosterUri(),
                 s.getFilmVersion().getFilmVersionId(), s.getFormatCode(), s.getScreeningTypeCode(),
                 s.getRoomTypeNameSnapshot(), s.getStartsAt(), s.getEndsAt(), s.getCleanupMinutes(),
                 s.getStatus());

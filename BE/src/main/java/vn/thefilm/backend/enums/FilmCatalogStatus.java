@@ -6,12 +6,15 @@ package vn.thefilm.backend.enums;
  */
 public enum FilmCatalogStatus {
 
-    /** Có suất chiếu đang mở bán cho khách hàng. */
+    /** Có suất mở bán hôm nay, hoặc phim đã chiếu và còn lịch chiếu trong tương lai. */
     NOW_SHOWING,
 
-    /** Có lịch chiếu sắp tới nhưng chưa mở bán. */
+    /** Có lịch chiếu tương lai nhưng phim chưa bắt đầu vòng chiếu. */
     COMING_SOON,
 
-    /** Phim đã được duyệt nhưng chưa có lịch chiếu phù hợp để xếp vào đang chiếu hoặc sắp chiếu. */
+    /** Phim đã duyệt nhưng chưa có lịch chiếu được lập hoặc công bố. */
+    NOT_SCHEDULED,
+
+    /** Phim đã có lịch chiếu trước đây nhưng hiện không có suất hôm nay hoặc lịch tương lai. */
     APPROVED;
 }

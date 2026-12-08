@@ -67,15 +67,19 @@ public class CatalogServiceImpl implements CatalogService {
         String normalizedKeyword = keyword == null || keyword.isBlank()
                 ? null
                 : "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+        LocalDate today = LocalDate.now(BUSINESS_ZONE);
         OffsetDateTime now = OffsetDateTime.now(BUSINESS_ZONE);
+        OffsetDateTime tomorrowStart = today.plusDays(1).atStartOfDay(BUSINESS_ZONE).toOffsetDateTime();
 
         Page<Long> filmIdPage = filmRepository.searchPublishedFilmIds(
                 normalizedKeyword,
                 normalizedStatus,
                 now,
+                tomorrowStart,
                 FilmApprovalStatus.APPROVED,
                 ScreeningStatus.ON_SALE,
                 ScreeningStatus.SCHEDULED,
+                ScreeningStatus.COMPLETED,
                 PageRequest.of(page, size));
 
         List<Long> filmIds = filmIdPage.getContent();
@@ -87,7 +91,7 @@ public class CatalogServiceImpl implements CatalogService {
 
         Map<Long, FilmCatalogStatus> statusesByFilmId = filmIds.isEmpty()
                 ? Map.of()
-                : statusMap(filmRepository.findCatalogStatuses(filmIds, now));
+                : statusMap(filmRepository.findCatalogStatuses(filmIds, now, tomorrowStart));
 
         List<FilmResponse> items = filmIds.stream()
                 .map(filmsById::get)
@@ -109,9 +113,12 @@ public class CatalogServiceImpl implements CatalogService {
     public FilmResponse getFilm(long filmId) {
         FilmEntity film = filmRepository.findPublishedFilmById(filmId, FilmApprovalStatus.APPROVED)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phim đang được công bố."));
+        LocalDate today = LocalDate.now(BUSINESS_ZONE);
+        OffsetDateTime now = OffsetDateTime.now(BUSINESS_ZONE);
+        OffsetDateTime tomorrowStart = today.plusDays(1).atStartOfDay(BUSINESS_ZONE).toOffsetDateTime();
         FilmCatalogStatus status = statusMap(filmRepository.findCatalogStatuses(
-                List.of(filmId),
-                OffsetDateTime.now(BUSINESS_ZONE))).getOrDefault(filmId, FilmCatalogStatus.APPROVED);
+                List.of(filmId), now, tomorrowStart))
+                .getOrDefault(filmId, FilmCatalogStatus.APPROVED);
         return toFilmResponse(film, status);
     }
 
@@ -237,8 +244,8 @@ public class CatalogServiceImpl implements CatalogService {
             return "ALL";
         }
         String normalized = status.trim().toUpperCase(Locale.ROOT);
-        if (!List.of("ALL", "NOW_SHOWING", "COMING_SOON").contains(normalized)) {
-            throw new IllegalArgumentException("status chỉ nhận ALL, NOW_SHOWING hoặc COMING_SOON.");
+        if (!List.of("ALL", "NOW_SHOWING", "COMING_SOON", "NOT_SCHEDULED").contains(normalized)) {
+            throw new IllegalArgumentException("status chỉ nhận ALL, NOW_SHOWING, COMING_SOON hoặc NOT_SCHEDULED.");
         }
         return normalized;
     }
