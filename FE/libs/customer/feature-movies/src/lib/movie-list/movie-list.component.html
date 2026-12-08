@@ -23,42 +23,47 @@
       <button *ngIf="searchQuery" (click)="searchQuery = ''; applyFilters()" class="clear-btn">✕</button>
     </div>
 
-    <!-- Filter Dropdown Chips (Figma Pink Pills: #FEE2E2 / #991B1B) -->
+    <!-- Filter Dropdown Chips (Blue Theme) -->
     <div class="filter-chips-row">
-      <div class="chip-dropdown">
-        <select [(ngModel)]="selectedGenre" (change)="applyFilters()">
-          <option value="">THỂ LOẠI</option>
-          <option *ngFor="let g of availableGenres" [value]="g">{{ g }}</option>
-        </select>
-      </div>
+      <thefilm-select
+        [(ngModel)]="selectedGenre"
+        (ngModelChange)="applyFilters()"
+        [options]="genreOptions"
+        placeholder="THỂ LOẠI"
+        ariaLabel="Lọc theo thể loại"
+        variant="chip"
+      ></thefilm-select>
 
-      <div class="chip-dropdown">
-        <select [(ngModel)]="selectedDateFilter" (change)="onScheduleFilterChange()">
-          <option value="">NGÀY CHIẾU</option>
-          <option value="today">Hôm nay ({{ todayLabel }})</option>
-          <option value="tomorrow">Ngày mai ({{ tomorrowLabel }})</option>
-        </select>
-      </div>
+      <thefilm-select
+        [(ngModel)]="selectedDateFilter"
+        (ngModelChange)="onScheduleFilterChange()"
+        [options]="dateFilterOptions"
+        placeholder="NGÀY CHIẾU"
+        ariaLabel="Lọc theo ngày chiếu"
+        variant="chip"
+      ></thefilm-select>
 
-      <div class="chip-dropdown">
-        <select [(ngModel)]="selectedFormat" (change)="applyFilters()">
-          <option value="">ĐỊNH DẠNG</option>
-          <option value="2D">2D Digital</option>
-          <option value="3D">3D Digital</option>
-          <option value="IMAX">IMAX Laser</option>
-        </select>
-      </div>
+      <thefilm-select
+        [(ngModel)]="selectedFormat"
+        (ngModelChange)="applyFilters()"
+        [options]="formatOptions"
+        placeholder="ĐỊNH DẠNG"
+        ariaLabel="Lọc theo định dạng"
+        variant="chip"
+      ></thefilm-select>
 
-      <div class="chip-dropdown">
-        <select [(ngModel)]="selectedCinemaFilter" (change)="onScheduleFilterChange()">
-          <option value="">RẠP CHIẾU</option>
-          <option *ngFor="let c of cinemas" [value]="c.id">{{ c.name }}</option>
-        </select>
-      </div>
+      <thefilm-select
+        [(ngModel)]="selectedCinemaFilter"
+        (ngModelChange)="onScheduleFilterChange()"
+        [options]="cinemaFilterOptions"
+        placeholder="RẠP CHIẾU"
+        ariaLabel="Lọc theo rạp chiếu"
+        variant="chip"
+      ></thefilm-select>
     </div>
   </div>
 
-  <!-- Tabs: ĐANG CHIẾU vs SẮP CHIẾU (Figma Tabs) -->
+  <!-- Tabs: ĐANG CHIẾU, SẮP CHIẾU, SẮP RA MẮT -->
   <div class="figma-tabs">
     <button
       class="tab-item"
@@ -72,7 +77,14 @@
       [class.active]="activeTab === 'COMING_SOON'"
       (click)="setTab('COMING_SOON')"
     >
-      SẮP CHIẾU ({{ upcomingMovies.length }})
+      SẮP CHIẾU ({{ comingSoonMovies.length }})
+    </button>
+    <button
+      class="tab-item"
+      [class.active]="activeTab === 'NOT_SCHEDULED'"
+      (click)="setTab('NOT_SCHEDULED')"
+    >
+      SẮP RA MẮT ({{ premiereMovies.length }})
     </button>
   </div>
 
@@ -96,7 +108,7 @@
 
   <!-- Section: SẮP CHIẾU TUẦN TỚI (Figma bottom section) -->
   <div class="upcoming-section" *ngIf="upcomingMovies.length > 0 && activeTab === 'NOW_SHOWING'">
-    <h3 class="section-label">SẮP CHIẾU TUẦN TỚI</h3>
+    <h3 class="section-label">SẮP KHỞI CHIẾU</h3>
     <div class="movies-grid">
       <thefilm-movie-card
         *ngFor="let movie of upcomingMovies"

@@ -106,25 +106,7 @@ export class AuthService {
   loginWithCredentials(credentials: { email: string; password: string }): Observable<UserProfile> {
     return this.http
       .post<ApiResponse<AuthResponseBody>>('/api/v1/auth/login', credentials)
-      .pipe(
-        map((res) => res.data),
-        tap((data) => {
-          const userProfile: UserProfile = {
-            displayName: data.user.displayName,
-            email: data.user.email,
-            phone: data.user.phone,
-            emailVerified: data.user.emailVerified,
-          };
-          const expiresAt = Date.now() + (data.expiresIn || 86400) * 1000;
-          this.setSession(data.accessToken, userProfile, expiresAt);
-        }),
-        map((data) => ({
-          displayName: data.user.displayName,
-          email: data.user.email,
-          phone: data.user.phone,
-          emailVerified: data.user.emailVerified,
-        })),
-      );
+      .pipe(map((res) => this.applyAuthResponse(res.data)));
   }
 
   register(): Promise<void> {
@@ -143,50 +125,49 @@ export class AuthService {
   }): Observable<UserProfile> {
     return this.http
       .post<ApiResponse<AuthResponseBody>>('/api/v1/auth/register', payload)
-      .pipe(
-        map((res) => res.data),
-        tap((data) => {
-          const user: UserProfile = {
-            displayName: data.user.displayName,
-            email: data.user.email,
-            phone: data.user.phone,
-            emailVerified: data.user.emailVerified,
-          };
-          this.setSession(data.accessToken, user, Date.now() + (data.expiresIn || 86400) * 1000);
-        }),
-        map((data) => ({
-          displayName: data.user.displayName,
-          email: data.user.email,
-          phone: data.user.phone,
-          emailVerified: data.user.emailVerified,
-        })),
-      );
+      .pipe(map((res) => this.applyAuthResponse(res.data)));
   }
 
   verifyEmail(email: string, code: string): Observable<UserProfile> {
     return this.http
       .post<ApiResponse<AuthResponseBody>>('/api/v1/auth/email-verification/confirm', { email, code })
-      .pipe(
-        map((res) => res.data),
-        tap((data) => {
-          const user: UserProfile = {
-            displayName: data.user.displayName,
-            email: data.user.email,
-            emailVerified: data.user.emailVerified,
-          };
-          this.setSession(data.accessToken, user, Date.now() + (data.expiresIn || 86400) * 1000);
-        }),
-        map((data) => ({
-          displayName: data.user.displayName,
-          email: data.user.email,
-          emailVerified: data.user.emailVerified,
-        })),
-      );
+      .pipe(map((res) => this.applyAuthResponse(res.data)));
+  }
+
+  private applyAuthResponse(data: AuthResponseBody): UserProfile {
+    const user: UserProfile = {
+      ...(data.user as unknown as UserProfile),
+      displayName: data.user.displayName,
+      email: data.user.email,
+      phone: data.user.phone ?? null,
+      emailVerified: data.user.emailVerified,
+    };
+    const expiresAt = Date.now() + (data.expiresIn || 86400) * 1000;
+    this.setSession(data.accessToken, user, expiresAt);
+    return user;
   }
 
   resendEmailVerification(email: string): Observable<string> {
     return this.http
       .post<ApiResponse<string>>('/api/v1/auth/email-verification/resend', { email })
+      .pipe(map((res) => res.data));
+  }
+
+  requestPasswordReset(email: string): Observable<string> {
+    return this.http
+      .post<ApiResponse<string>>('/api/v1/auth/password-reset/request', { email })
+      .pipe(map((res) => res.data));
+  }
+
+  verifyPasswordResetCode(email: string, code: string): Observable<string> {
+    return this.http
+      .post<ApiResponse<string>>('/api/v1/auth/password-reset/verify', { email, code })
+      .pipe(map((res) => res.data));
+  }
+
+  confirmPasswordReset(payload: { email: string; code: string; newPassword: string }): Observable<string> {
+    return this.http
+      .post<ApiResponse<string>>('/api/v1/auth/password-reset/confirm', payload)
       .pipe(map((res) => res.data));
   }
 
@@ -397,6 +378,7 @@ export class AuthService {
       ...state,
       user: {
         ...profile,
+        phone: profile.phone !== undefined ? profile.phone : (state.user?.phone ?? null),
         avatarUrl: profile.avatarUrl ?? state.user?.avatarUrl ?? null,
       },
     };

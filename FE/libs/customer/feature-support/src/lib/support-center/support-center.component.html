@@ -12,10 +12,10 @@
         <h3>Câu Hỏi Thường Gặp (FAQ)</h3>
 
         <div class="accordion-list">
-          <div class="faq-item" *ngFor="let item of faqList; let i = index">
-            <button class="faq-question" (click)="toggleFaq(i)">
+          <div class="faq-item" *ngFor="let item of faqList; let i = index" [class.open]="activeFaqIndex === i">
+            <button type="button" class="faq-question" [attr.aria-expanded]="activeFaqIndex === i" (click)="toggleFaq(i)">
               <span>{{ item.q }}</span>
-              <span class="chevron">{{ activeFaqIndex === i ? '−' : '+' }}</span>
+              <span class="chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
             </button>
             <div class="faq-answer" *ngIf="activeFaqIndex === i">
               <p>{{ item.a }}</p>

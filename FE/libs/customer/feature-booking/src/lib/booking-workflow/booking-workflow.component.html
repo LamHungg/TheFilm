@@ -103,16 +103,16 @@
           <div class="seats-matrix">
             <div class="seat-row" *ngFor="let rowName of seatRows">
               <span class="row-label">{{ rowName }}</span>
-              <div class="row-seats">
+              <div class="row-seats" [style.grid-template-columns]="seatGridTemplate">
                 <button
                   *ngFor="let s of getSeatsByRow(rowName); let idx = index"
                   type="button"
                   class="seat-btn"
+                  [style.grid-column-start]="seatGridColumn(rowName, idx)"
                   [ngClass]="[
                     'seat-' + s.type.toLowerCase(),
                     'status-' + (s.seatStatus || s.status).toLowerCase(),
-                    isSeatSelected(s) ? 'is-selected' : '',
-                    isAisleGap(rowName, idx) ? 'aisle-left' : ''
+                    isSeatSelected(s) ? 'is-selected' : ''
                   ]"
                   [disabled]="seatBusy || !seatsOnline || s.status === 'BOOKED' || (s.seatStatus === 'HELD' && !isSeatSelected(s))"
                   (click)="onSeatClick(s)"
@@ -167,6 +167,11 @@
       <div class="checkout-two-col" *ngIf="step === 2 || step === 3">
         <!-- Left Column: Showtime Spec + F&B / Buyer + Back link -->
         <div class="checkout-left">
+          <button type="button" class="btn-prev figma-back-row" (click)="prevStep()">
+            <img src="/images/figma/arrow-left.svg" alt="" width="24" height="24" />
+            <span>Quay lại</span>
+          </button>
+
           <!-- Figma Schedule Details Divider Block -->
           <section class="schedule-spec-block">
             <h2 class="section-heading">Chi tiết suất chiếu</h2>
@@ -209,6 +214,13 @@
             </div>
 
             <div class="fnb-grid">
+              <div class="fnb-state-message" *ngIf="fnbLoading">Đang tải sản phẩm F&amp;B của rạp…</div>
+              <div class="fnb-state-message error" *ngIf="!fnbLoading &amp;&amp; fnbLoadError">
+                Không tải được danh sách sản phẩm. <button type="button" (click)="reloadFnbs()">Thử lại</button>
+              </div>
+              <div class="fnb-state-message" *ngIf="!fnbLoading &amp;&amp; !fnbLoadError &amp;&amp; fnbItems.length === 0">
+                Rạp hiện chưa có sản phẩm F&amp;B khả dụng.
+              </div>
               <div class="fnb-card" *ngFor="let item of fnbItems" [class.has-qty]="getFnbQty(item) > 0">
                 <div class="fnb-img-wrap">
                   <img [src]="item.imageUrl" [alt]="item.name" class="fnb-img" />
@@ -221,7 +233,8 @@
                     <div class="qty-control">
                       <button type="button" class="qty-btn" (click)="updateFnb(item, -1)" [disabled]="getFnbQty(item) === 0">-</button>
                       <span class="qty-val">{{ getFnbQty(item) }}</span>
-                      <button type="button" class="qty-btn" (click)="updateFnb(item, 1)">+</button>
+                      <button type="button" class="qty-btn" (click)="updateFnb(item, 1)"
+                        [disabled]="item.availableQuantity != null &amp;&amp; getFnbQty(item) &gt;= item.availableQuantity">+</button>
                     </div>
                   </div>
                 </div>
@@ -238,17 +251,23 @@
               <form class="buyer-form" #buyerForm="ngForm">
                 <div class="form-group">
                   <label>Họ và tên người nhận <span class="required">*</span></label>
-                  <input type="text" [(ngModel)]="buyer.fullName" name="fullName" placeholder="VD: Nguyễn Văn An" required />
+                  <input type="text" [(ngModel)]="buyer.fullName" name="fullName" placeholder="VD: Nguyễn Văn An" required
+                    [class.field-invalid]="!!buyerFieldError('fullName')" [attr.aria-invalid]="buyerFieldError('fullName') ? 'true' : null" />
+                  <small class="field-error" *ngIf="buyerFieldError('fullName') as error">{{ error }}</small>
                 </div>
 
                 <div class="form-row">
                   <div class="form-group">
                     <label>Số điện thoại <span class="required">*</span></label>
-                    <input type="tel" [(ngModel)]="buyer.phone" name="phone" placeholder="VD: 0909123456" required />
+                    <input type="tel" [(ngModel)]="buyer.phone" name="phone" placeholder="VD: 0909123456" required
+                      [class.field-invalid]="!!buyerFieldError('phone')" [attr.aria-invalid]="buyerFieldError('phone') ? 'true' : null" />
+                    <small class="field-error" *ngIf="buyerFieldError('phone') as error">{{ error }}</small>
                   </div>
                   <div class="form-group">
                     <label>Email nhận vé điện tử <span class="required">*</span></label>
-                    <input type="email" [(ngModel)]="buyer.email" name="email" placeholder="VD: an.nguyen@example.com" required email />
+                    <input type="email" [(ngModel)]="buyer.email" name="email" placeholder="VD: an.nguyen@example.com" required email
+                      [class.field-invalid]="!!buyerFieldError('email')" [attr.aria-invalid]="buyerFieldError('email') ? 'true' : null" />
+                    <small class="field-error" *ngIf="buyerFieldError('email') as error">{{ error }}</small>
                   </div>
                 </div>
 
@@ -261,17 +280,23 @@
 
                 <div class="vat-fields" *ngIf="buyer.needInvoice">
                   <div class="form-group">
-                    <label>Tên công ty / Tổ chức</label>
-                    <input type="text" [(ngModel)]="buyer.companyName" name="companyName" placeholder="Tên doanh nghiệp đầy đủ" [required]="buyer.needInvoice" />
+                    <label>Tên công ty / Tổ chức <span class="required">*</span></label>
+                    <input type="text" [(ngModel)]="buyer.companyName" name="companyName" placeholder="Tên doanh nghiệp đầy đủ" [required]="buyer.needInvoice"
+                      [class.field-invalid]="!!buyerFieldError('companyName')" [attr.aria-invalid]="buyerFieldError('companyName') ? 'true' : null" />
+                    <small class="field-error" *ngIf="buyerFieldError('companyName') as error">{{ error }}</small>
                   </div>
                   <div class="form-row">
                     <div class="form-group">
-                      <label>Mã số thuế (MST)</label>
-                      <input type="text" [(ngModel)]="buyer.taxCode" name="taxCode" placeholder="VD: 0101234567" [required]="buyer.needInvoice" />
+                      <label>Mã số thuế (MST) <span class="required">*</span></label>
+                      <input type="text" [(ngModel)]="buyer.taxCode" name="taxCode" placeholder="VD: 0101234567" [required]="buyer.needInvoice"
+                        [class.field-invalid]="!!buyerFieldError('taxCode')" [attr.aria-invalid]="buyerFieldError('taxCode') ? 'true' : null" />
+                      <small class="field-error" *ngIf="buyerFieldError('taxCode') as error">{{ error }}</small>
                     </div>
                     <div class="form-group">
-                      <label>Địa chỉ công ty</label>
-                      <input type="text" [(ngModel)]="buyer.companyAddress" name="companyAddress" placeholder="Địa chỉ đăng ký kinh doanh" [required]="buyer.needInvoice" />
+                      <label>Địa chỉ công ty <span class="required">*</span></label>
+                      <input type="text" [(ngModel)]="buyer.companyAddress" name="companyAddress" placeholder="Địa chỉ đăng ký kinh doanh" [required]="buyer.needInvoice"
+                        [class.field-invalid]="!!buyerFieldError('companyAddress')" [attr.aria-invalid]="buyerFieldError('companyAddress') ? 'true' : null" />
+                      <small class="field-error" *ngIf="buyerFieldError('companyAddress') as error">{{ error }}</small>
                     </div>
                   </div>
                 </div>
@@ -323,14 +348,8 @@
               </div>
             </div>
 
-            <p class="booking-alert" role="alert" *ngIf="paymentMessage">{{ paymentMessage }}</p>
           </section>
 
-          <!-- Figma Bottom Left Back Link -->
-          <button type="button" class="btn-prev figma-back-row" (click)="prevStep()">
-            <img src="/images/figma/arrow-left.svg" alt="" width="24" height="24" />
-            <span>Quay lại</span>
-          </button>
         </div>
 
         <!-- Right Column: Floating White Figma "Tóm tắt đơn hàng" Card -->
@@ -390,16 +409,38 @@
             <div class="voucher-box">
               <h3 class="summary-subhead">Khuyến mãi &amp; ưu đãi</h3>
               <div class="voucher-input-group">
-                <select
-                  [(ngModel)]="voucherInput"
-                  aria-label="Chọn voucher"
-                  [disabled]="discountAmount > 0 || isApplyingVoucher"
-                >
-                  <option value="" disabled>{{ vouchersLoading ? 'Đang tải voucher...' : voucherLoadError ? 'Không tải được voucher' : availableVouchers.length ? 'Chọn voucher hiện có' : 'Không có voucher khả dụng' }}</option>
-                  @for (voucher of availableVouchers; track voucher.voucherId) {
-                    <option [value]="voucher.voucherCode">{{ voucherOptionLabel(voucher) }}</option>
+                <div class="voucher-select" (click)="$event.stopPropagation()">
+                  <button type="button" class="voucher-select-trigger" aria-label="Chọn voucher"
+                    [attr.aria-expanded]="voucherMenuOpen" aria-haspopup="listbox"
+                    [disabled]="discountAmount > 0 || isApplyingVoucher || vouchersLoading || !availableVouchers.length"
+                    (click)="toggleVoucherMenu()">
+                    @if (selectedVoucher; as voucher) {
+                      <span class="voucher-trigger-content">
+                        <strong>{{ voucher.campaignName }}</strong>
+                        <span>{{ voucherDiscountLabel(voucher) }}</span>
+                      </span>
+                    } @else {
+                      <span class="voucher-placeholder">{{ vouchersLoading ? 'Đang tải voucher…' : voucherLoadError ? 'Không tải được voucher' : availableVouchers.length ? 'Chọn voucher hiện có' : 'Không có voucher khả dụng' }}</span>
+                    }
+                    <span class="voucher-select-chevron" aria-hidden="true"></span>
+                  </button>
+                  @if (voucherMenuOpen) {
+                    <div class="voucher-select-options" role="listbox" aria-label="Voucher khả dụng">
+                      @for (voucher of availableVouchers; track voucher.voucherId) {
+                        <button type="button" class="voucher-select-option" role="option"
+                          [attr.aria-selected]="voucher.voucherCode === voucherInput" (click)="chooseVoucher(voucher)">
+                          <span class="voucher-option-heading">
+                            <strong class="voucher-option-name">{{ voucher.campaignName }}</strong>
+                            <span class="voucher-option-discount">{{ voucherDiscountLabel(voucher) }}</span>
+                          </span>
+                          <span class="voucher-option-minimum">{{ voucherMinimumLabel(voucher) }}</span>
+                          <span class="voucher-option-validity">{{ voucherValidityLabel(voucher) }}</span>
+                          @if (voucher.voucherCode === voucherInput) { <span class="voucher-option-check" aria-hidden="true">✓</span> }
+                        </button>
+                      }
+                    </div>
                   }
-                </select>
+                </div>
                 <button type="button" class="btn-apply-voucher" *ngIf="discountAmount === 0" (click)="applyVoucher()" [disabled]="isApplyingVoucher || !voucherInput">
                   {{ isApplyingVoucher ? 'Đang kiểm tra...' : 'Áp dụng' }}
                 </button>
@@ -438,6 +479,8 @@
             </div>
 
             <p class="non-refundable-note">*Vé đã mua không thể hoàn hoặc hủy</p>
+
+            <p class="booking-alert" role="alert" *ngIf="paymentMessage">{{ paymentMessage }}</p>
 
             <!-- Primary Step Action CTA -->
             <button
@@ -551,9 +594,11 @@
         </div>
 
         <div class="success-actions">
+          <button type="button" class="btn-primary-navy action-btn" (click)="exportTicketPdf()">Xuất vé PDF</button>
           <a routerLink="/my-tickets" class="btn-primary-navy action-btn">Xem Ví Vé Của Tôi</a>
           <a routerLink="/" class="btn-outline-figma action-btn">Về Trang Chủ</a>
         </div>
+        <p class="pdf-export-hint">Trong hộp thoại in, chọn “Lưu dưới dạng PDF” để tải vé.</p>
       </div>
     </div>
   </main>

@@ -1,18 +1,29 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { HttpClient } from '@angular/common/http';
 import { formatVND } from '@the-film/shared/util';
 import {
+  AuthService,
   Movie,
   Cinema,
   Showtime,
+  Order,
   CinemaService,
   BookingService,
 } from '@the-film/customer/data-access';
+
+type ReviewEligibilityState =
+  | 'UNAUTHENTICATED'
+  | 'CHECKING'
+  | 'NO_TICKET'
+  | 'SHOWTIME_NOT_ENDED'
+  | 'ALREADY_REVIEWED'
+  | 'ELIGIBLE';
 
 interface DateOption {
   shortDate: string;
@@ -74,6 +85,7 @@ export class MovieDetailComponent implements OnInit {
   selectedDate = '';
 
   selectedCity = '';
+  isCityMenuOpen = false;
   cinemaSearch = '';
   selectedRoomType = 'ALL';
   selectedCinemaId = '';
@@ -88,9 +100,20 @@ export class MovieDetailComponent implements OnInit {
   reviewScore = 10;
   reviewTitle = '';
   reviewContent = '';
+  selectedReviewTags: string[] = [];
+  readonly quickReviewTags = [
+    'Kịch bản cuốn',
+    'Hình ảnh đẹp',
+    'Âm thanh sống động',
+    'Đáng xem',
+  ];
   reviewMessage = '';
   reviewError = '';
   isSubmittingReview = false;
+  reviewEligibility: ReviewEligibilityState = 'UNAUTHENTICATED';
+  nextReviewAvailableAt: Date | null = null;
+  eligibleTicketInfo = '';
+  private hasSubmittedReview = false;
 
   selectedShowtime: Showtime | null = null;
   selectedSlotCinema: Cinema | null = null;
@@ -104,6 +127,7 @@ export class MovieDetailComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
+    private authService: AuthService,
     private cinemaService: CinemaService,
     private bookingService: BookingService,
     private http: HttpClient,
@@ -123,8 +147,12 @@ export class MovieDetailComponent implements OnInit {
           this.movie = m;
           this.heroBackdropUrl = this.movieHeroBackdrop(m) || m.posterUrl || '';
           this.isTrailerPlaying = false;
+          this.hasSubmittedReview = false;
+          this.reviewMessage = '';
+          this.reviewError = '';
           this.prepareTrailer(m.trailerUrl);
           this.loadReviews(m.id);
+          this.checkReviewEligibility(m);
           this.loadCinemasAndShowtimes();
         } else {
           this.router.navigate(['/movies']);
@@ -208,6 +236,13 @@ export class MovieDetailComponent implements OnInit {
     );
   }
 
+  get movieStatusLabel(): string {
+    if (!this.movie) return 'Phim';
+    if (this.movie.status === 'COMING_SOON') return 'Sắp chiếu';
+    if (this.movie.status === 'NOT_SCHEDULED') return 'Sắp ra mắt';
+    return this.movie.status === 'NOW_SHOWING' ? 'Phim đang chiếu' : 'Phim';
+  }
+
   onDateChange(date: string): void {
     this.selectedDate = date;
     this.selectedShowtime = null;
@@ -223,6 +258,29 @@ export class MovieDetailComponent implements OnInit {
     if (nextIdx !== idx) {
       this.onDateChange(this.availableDates[nextIdx].date);
     }
+  }
+
+  toggleCityMenu(): void {
+    this.isCityMenuOpen = !this.isCityMenuOpen;
+  }
+
+  selectCity(city: string): void {
+    this.selectedCity = city;
+    this.isCityMenuOpen = false;
+    this.applyShowtimeFilter();
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (this.isCityMenuOpen && !target?.closest('.city-picker')) {
+      this.isCityMenuOpen = false;
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    this.isCityMenuOpen = false;
   }
 
   applyShowtimeFilter(): void {
@@ -326,6 +384,141 @@ export class MovieDetailComponent implements OnInit {
     }
   }
 
+  get currentReturnUrl(): string {
+    return this.router.url || (this.movie ? `/movies/${this.movie.slug}` : '/movies');
+  }
+
+  get currentUserName(): string {
+    return this.authService.currentUser()?.displayName || 'Khán giả THEFILM';
+  }
+
+  get currentUserInitial(): string {
+    return this.currentUserName.trim().charAt(0).toUpperCase() || 'T';
+  }
+
+  get scoreLabel(): string {
+    if (this.reviewScore >= 10) return 'Xuất sắc';
+    if (this.reviewScore >= 9) return 'Tuyệt vời';
+    if (this.reviewScore >= 8) return 'Rất hay';
+    if (this.reviewScore >= 7) return 'Đáng xem';
+    if (this.reviewScore >= 5) return 'Khá ổn';
+    return 'Chưa ấn tượng';
+  }
+
+  toggleReviewTag(tag: string): void {
+    if (this.selectedReviewTags.includes(tag)) {
+      this.selectedReviewTags = this.selectedReviewTags.filter((t) => t !== tag);
+    } else if (this.selectedReviewTags.length < 4) {
+      this.selectedReviewTags = [...this.selectedReviewTags, tag];
+    }
+  }
+
+  private checkReviewEligibility(movie: Movie): void {
+    this.nextReviewAvailableAt = null;
+    this.eligibleTicketInfo = '';
+
+    if (!this.authService.isAuthenticated()) {
+      this.reviewEligibility = 'UNAUTHENTICATED';
+      return;
+    }
+    if (this.hasSubmittedReview) {
+      this.reviewEligibility = 'ALREADY_REVIEWED';
+      return;
+    }
+
+    this.reviewEligibility = 'CHECKING';
+    this.bookingService
+      .getMyOrders()
+      .pipe(catchError(() => of([] as Order[])))
+      .subscribe((orders) => {
+        this.evaluateTicketEligibility(movie, orders);
+        this.cdr.markForCheck();
+      });
+  }
+
+  private evaluateTicketEligibility(movie: Movie, orders: Order[]): void {
+    if (this.hasSubmittedReview) {
+      this.reviewEligibility = 'ALREADY_REVIEWED';
+      return;
+    }
+
+    const titleTargets = new Set(
+      [movie.title, movie.originalTitle]
+        .map((v) => (v || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const durationMinutes = movie.duration > 0 ? movie.duration : 120;
+    const nowMs = Date.now();
+
+    let hasValidTicket = false;
+    let earliestPendingEndMs = Number.POSITIVE_INFINITY;
+    let completedInfo = '';
+
+    for (const order of orders) {
+      if (order.status === 'CANCELLED') continue;
+      for (const ticket of order.tickets ?? []) {
+        const ticketFilm = (ticket.filmTitle || order.movieTitle || '').trim().toLowerCase();
+        if (!ticketFilm || !titleTargets.has(ticketFilm)) continue;
+
+        const ticketStatus = (ticket.status || '').toUpperCase();
+        const isTicketActiveOrUsed =
+          ticketStatus === 'VALID' ||
+          ticketStatus === 'USED' ||
+          (!ticketStatus &&
+            (order.status === 'ISSUED' ||
+              order.status === 'USED' ||
+              order.status === 'CONFIRMED'));
+        if (!isTicketActiveOrUsed) continue;
+
+        hasValidTicket = true;
+        const startMs = this.resolveTicketStartMs(ticket.screeningStartsAt, order);
+        if (startMs === null) continue;
+
+        const endMs = startMs + durationMinutes * 60_000;
+        if (endMs <= nowMs) {
+          if (!completedInfo) {
+            const cinema = ticket.cinemaName || order.cinemaName || 'THEFILM';
+            const seat = ticket.seatLabel ? ` · Ghế ${ticket.seatLabel}` : '';
+            completedInfo = `${cinema}${seat}`;
+          }
+        } else if (endMs < earliestPendingEndMs) {
+          earliestPendingEndMs = endMs;
+        }
+      }
+    }
+
+    if (!hasValidTicket) {
+      this.reviewEligibility = 'NO_TICKET';
+      return;
+    }
+
+    if (completedInfo) {
+      this.eligibleTicketInfo = completedInfo;
+      this.reviewEligibility = 'ELIGIBLE';
+      return;
+    }
+
+    this.nextReviewAvailableAt = Number.isFinite(earliestPendingEndMs)
+      ? new Date(earliestPendingEndMs)
+      : null;
+    this.reviewEligibility = 'SHOWTIME_NOT_ENDED';
+  }
+
+  private resolveTicketStartMs(screeningStartsAt: string | undefined, order: Order): number | null {
+    if (screeningStartsAt) {
+      const parsed = Date.parse(screeningStartsAt);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    if (order.showDate && order.showTime) {
+      const startPart = order.showTime.split('-')[0]?.trim();
+      if (/^\d{2}:\d{2}$/.test(startPart)) {
+        const parsed = Date.parse(`${order.showDate}T${startPart}:00`);
+        if (Number.isFinite(parsed)) return parsed;
+      }
+    }
+    return null;
+  }
+
   private loadReviews(filmId: string): void {
     this.http.get<{ success: boolean; data: { items: FilmReview[]; averageScore: number; reviewCount: number } }>(
       `/api/v1/public/films/${encodeURIComponent(filmId)}/reviews`
@@ -341,8 +534,12 @@ export class MovieDetailComponent implements OnInit {
   }
 
   submitReview(): void {
+    if (this.reviewEligibility !== 'ELIGIBLE') {
+      this.reviewError = 'Bạn chỉ có thể bình luận sau khi mua vé và suất chiếu đã kết thúc.';
+      return;
+    }
     if (!this.movie || !this.reviewContent.trim()) {
-      this.reviewError = 'Hãy nhập nội dung đánh giá.';
+      this.reviewError = 'Hãy nhập nội dung bình luận của bạn.';
       return;
     }
     this.isSubmittingReview = true;
@@ -352,18 +549,26 @@ export class MovieDetailComponent implements OnInit {
       score: this.reviewScore,
       title: this.reviewTitle.trim(),
       content: this.reviewContent.trim(),
-      tags: [],
+      tags: this.selectedReviewTags,
     }).subscribe({
       next: () => {
-        this.reviewMessage = 'Đã gửi đánh giá của bạn.';
+        this.reviewMessage = 'Đã đăng bình luận của bạn.';
         this.reviewTitle = '';
         this.reviewContent = '';
+        this.selectedReviewTags = [];
+        this.hasSubmittedReview = true;
+        this.reviewEligibility = 'ALREADY_REVIEWED';
         this.loadReviews(this.movie!.id);
         this.isSubmittingReview = false;
         this.cdr.markForCheck();
       },
       error: (error) => {
-        this.reviewError = error?.error?.error?.message || 'Hãy đăng nhập và có vé hợp lệ của phim để gửi đánh giá.';
+        const msg = error?.error?.error?.message || 'Không thể gửi bình luận lúc này. Vui lòng thử lại sau.';
+        this.reviewError = msg;
+        if (typeof msg === 'string' && msg.toLowerCase().includes('đã gửi đánh giá')) {
+          this.hasSubmittedReview = true;
+          this.reviewEligibility = 'ALREADY_REVIEWED';
+        }
         this.isSubmittingReview = false;
         this.cdr.markForCheck();
       },

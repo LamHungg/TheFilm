@@ -432,6 +432,38 @@
   letter-spacing: 0.02em;
 }
 
+.tix-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.tix-forgot-link {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1a2c50;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover:not(:disabled) {
+    color: #0e1c36;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.tix-forgot-center {
+  align-self: center;
+}
+
 .tix-btn-secondary {
   width: 100%;
   height: 52px;

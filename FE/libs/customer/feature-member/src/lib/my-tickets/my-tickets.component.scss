@@ -192,11 +192,18 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 40px;
-    padding: 0 6px 0 12px;
-    border: 1px solid #bdc5d4;
-    border-radius: 8px;
-    background: #ffffff;
+    height: 42px;
+    padding: 0 5px 0 12px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-input);
+    background: var(--bg-subtle);
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+
+    &:focus-within {
+      border-color: var(--border-focus);
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(17, 142, 234, 0.14);
+    }
 
     svg {
       color: #8f98aa;
@@ -207,8 +214,8 @@
       border: none;
       outline: none;
       width: 220px;
-      font-size: 13px;
-      color: #333333;
+      font-size: 13.5px;
+      color: var(--text-dark);
       background: transparent;
 
       @media (max-width: 520px) {
@@ -217,13 +224,13 @@
     }
 
     .btn-search {
-      height: 30px;
+      height: 32px;
       padding: 0 14px;
       border: none;
       border-radius: 6px;
       background: linear-gradient(135deg, #2b4b87 0%, #1e3562 100%);
       color: #ffffff;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -402,7 +409,7 @@
     .btn-qr-modal {
       padding: 8px 16px;
       border: 1.5px solid #1a2c50;
-      border-radius: 6px;
+      border-radius: var(--radius-btn);
       background: #ffffff;
       color: #1a2c50;
       font-size: 13px;
@@ -413,6 +420,23 @@
       &:hover {
         background: #1a2c50;
         color: #ffffff;
+      }
+    }
+
+    .btn-pdf-export {
+      padding: 8px 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: var(--radius-btn);
+      background: #f8fafc;
+      color: #1a2c50;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+
+      &:hover {
+        border-color: #1a2c50;
+        background: #eef3fa;
       }
     }
   }

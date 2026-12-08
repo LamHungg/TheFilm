@@ -1,149 +1,103 @@
 <div class="member-page">
-  <div class="page-container">
-    <!-- Top Figma Header / Breadcrumbs -->
-    <header class="figma-page-header">
-      <div class="header-inner-row">
-        <div>
-          <nav class="step-breadcrumb" aria-label="Đường dẫn">
-            <a routerLink="/" class="crumb-link">Trang chủ</a>
-            <span class="crumb-separator">/</span>
-            <span class="crumb-current">Thành viên THEFILM</span>
-          </nav>
-          <h1 class="figma-title">THÀNH VIÊN THEFILM</h1>
-          <p class="figma-subtitle">
-            Quản lý hồ sơ cá nhân, hạng thẻ VIP và trải nghiệm đặc quyền điện ảnh độc quyền
-          </p>
-        </div>
-
-        <div class="header-right-badges" *ngIf="isAuthenticated() && profile as member">
-          <div class="quick-stat-box">
-            <span class="stat-label">HẠNG THẺ</span>
-            <strong class="stat-value tier-gold">{{ currentTierName }}</strong>
-          </div>
-          <div class="quick-stat-box">
-            <span class="stat-label">ĐIỂM TÍCH LŨY</span>
-            <strong class="stat-value points-gold">{{ memberPoints | number }} P</strong>
-          </div>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Split Layout (When Authenticated) -->
-    <main class="member-split-layout" *ngIf="isAuthenticated(); else unauthenticatedView">
-      <!-- ==================== LEFT SIDEBAR (FIGMA #F5F5F5) ==================== -->
+  <ng-container *ngIf="isAuthenticated(); else unauthenticatedView">
+    <div class="member-split-layout">
+      <!-- ==================== LEFT VERTICAL SIDEBAR ==================== -->
       <aside class="member-sidebar">
-        <!-- Digital VIP Member Card -->
-        <div class="digital-vip-card" aria-label="Thẻ thành viên điện tử THEFILM">
-          <div class="vip-card-glow"></div>
-          <div class="vip-card-inner">
-            <div class="vip-card-header">
-              <div class="brand-badge">
-                <span class="brand-text">THEFILM</span>
-              </div>
-              <span class="vip-tier-chip" [class.standard]="currentTierCode === 'STANDARD'" [class.vvip]="currentTierCode === 'VVIP'">
-                {{ tierBadge }}
+        <!-- Member Identity Summary -->
+        <div class="sidebar-identity">
+          <div class="identity-top">
+            <div class="avatar-square" aria-hidden="true">
+              {{ (profile?.displayName || 'T').charAt(0) | uppercase }}
+            </div>
+            <div class="identity-text">
+              <h1 class="user-display-name">{{ profile?.displayName || 'Thành viên THEFILM' }}</h1>
+              <span class="member-code">#TF-{{ profile?.appUserId ? ('0000' + profile.appUserId).slice(-4) : '0001' }}</span>
+            </div>
+          </div>
+
+          <div class="sidebar-stats">
+            <div class="stat-row">
+              <span class="stat-label">Hạng thẻ</span>
+              <span
+                class="tier-tag"
+                [class.vip]="currentTierCode === 'VIP'"
+                [class.vvip]="currentTierCode === 'VVIP'"
+              >
+                {{ currentTierName }}
               </span>
             </div>
-
-            <div class="vip-card-body">
-              <div class="avatar-row">
-                <div class="avatar-ring">
-                  <span class="avatar-letter">
-                    {{ (profile?.displayName || 'T').charAt(0) | uppercase }}
-                  </span>
-                </div>
-                <div class="name-meta">
-                  <span class="card-greeting">Xin chào,</span>
-                  <h3 class="card-user-name" [title]="profile?.displayName || ''">
-                    {{ profile?.displayName || 'Thành viên THEFILM' }}
-                  </h3>
-                  <span class="card-id-code">
-                    ID: <strong>#TF-{{ profile?.appUserId ? ('0000' + profile.appUserId).slice(-4) : '0001' }}</strong>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div class="vip-card-footer">
-              <div class="points-col">
-                <span class="footer-lbl">Điểm thưởng</span>
-                <span class="footer-val">{{ memberPoints | number }} P</span>
-              </div>
-              <div class="status-col">
-                <span class="footer-lbl">Trạng thái</span>
-                <span class="status-active-badge">
-                  <span class="pulse-dot"></span> Đang hoạt động
-                </span>
-              </div>
+            <div class="stat-row">
+              <span class="stat-label">Điểm thưởng</span>
+              <strong class="stat-value">{{ memberPoints | number }} P</strong>
             </div>
           </div>
         </div>
 
-        <!-- Sidebar Navigation Menu -->
-        <nav class="sidebar-nav" aria-label="Menu tài khoản thành viên">
+        <div class="sidebar-divider"></div>
+
+        <!-- Vertical Navigation Menu -->
+        <nav class="sidebar-nav" aria-label="Điều hướng tài khoản" role="tablist">
           <button
             type="button"
-            class="nav-tab-btn"
+            role="tab"
+            class="nav-item"
             [class.active]="activeTab === 'PROFILE'"
+            [attr.aria-selected]="activeTab === 'PROFILE'"
             (click)="setTab('PROFILE')"
           >
-            <svg class="tab-svg" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
               <circle cx="12" cy="7" r="4"></circle>
             </svg>
-            <span class="tab-text">Hồ sơ tài khoản</span>
+            <span>Hồ sơ cá nhân</span>
           </button>
 
           <button
             type="button"
-            class="nav-tab-btn"
+            role="tab"
+            class="nav-item"
             [class.active]="activeTab === 'MEMBERSHIP'"
+            [attr.aria-selected]="activeTab === 'MEMBERSHIP'"
             (click)="setTab('MEMBERSHIP')"
           >
-            <svg class="tab-svg" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+              <line x1="2" y1="10" x2="22" y2="10"></line>
             </svg>
-            <span class="tab-text">Hạng thẻ &amp; Đặc quyền</span>
+            <span>Hạng thẻ &amp; Đặc quyền</span>
           </button>
 
           <button
             type="button"
-            class="nav-tab-btn"
+            role="tab"
+            class="nav-item"
             [class.active]="activeTab === 'VOUCHERS'"
+            [attr.aria-selected]="activeTab === 'VOUCHERS'"
             (click)="setTab('VOUCHERS')"
           >
-            <svg class="tab-svg" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
-              <path d="M13 5v2"></path>
-              <path d="M13 17v2"></path>
-              <path d="M13 11v2"></path>
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
             </svg>
-            <span class="tab-text">Ưu đãi &amp; Voucher</span>
-            <span class="tab-counter">{{ vouchers.length }}</span>
+            <span>Ưu đãi &amp; Voucher</span>
+            <span class="nav-count" *ngIf="vouchers.length > 0">{{ vouchers.length }}</span>
           </button>
 
-          <div class="nav-divider"></div>
-
-          <a routerLink="/my-tickets" class="nav-tab-btn link-tickets">
-            <svg class="tab-svg" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="18" height="18" x="3" y="3" rx="2"></rect>
-              <path d="M7 3v18"></path>
-              <path d="M3 7.5h4"></path>
-              <path d="M3 12h18"></path>
-              <path d="M3 16.5h4"></path>
-              <path d="M17 3v18"></path>
-              <path d="M17 7.5h4"></path>
-              <path d="M17 16.5h4"></path>
+          <a routerLink="/my-tickets" class="nav-item nav-link">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+              <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
             </svg>
-            <span class="tab-text">Vé của tôi &amp; Mã QR</span>
-            <span class="tab-arrow">&rarr;</span>
+            <span>Vé của tôi</span>
+            <svg class="nav-arrow" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>
+            </svg>
           </a>
         </nav>
 
-        <!-- Sidebar Bottom Action -->
-        <div class="sidebar-bottom">
+        <div class="sidebar-footer">
           <button type="button" class="btn-logout-sidebar" (click)="logout()">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
               <polyline points="16 17 21 12 16 7"></polyline>
               <line x1="21" y1="12" x2="9" y2="12"></line>
@@ -154,237 +108,239 @@
       </aside>
 
       <!-- ==================== RIGHT CONTENT PANE ==================== -->
-      <section class="member-content">
+      <main class="member-content">
         <!-- Global Feedback Banners -->
         <div *ngIf="loadingProfile" class="feedback-banner loading" role="status">
           <span class="spinner-ring" aria-hidden="true"></span>
-          <span>Đang đồng bộ thông tin tài khoản thành viên…</span>
+          <span>Đang đồng bộ thông tin tài khoản…</span>
         </div>
 
         <div *ngIf="profileError" class="feedback-banner error" role="alert">
-          <span class="feedback-icon">⚠️</span>
           <div class="feedback-text">
             <strong>Không thể tải dữ liệu</strong>
             <p>{{ profileError }}</p>
           </div>
-          <button type="button" class="btn-retry" (click)="loadProfile()">Tải lại</button>
+          <button type="button" class="btn-outline btn-sm" (click)="loadProfile()">Tải lại</button>
         </div>
 
         <div *ngIf="saveSuccess" class="feedback-banner success" role="status">
-          <span class="feedback-icon">✓</span>
           <div class="feedback-text">
-            <strong>Thành công!</strong>
+            <strong>Đã lưu thay đổi</strong>
             <p>{{ saveSuccess }}</p>
           </div>
           <button type="button" class="btn-close-banner" (click)="saveSuccess = ''" aria-label="Đóng">✕</button>
         </div>
 
-        <!-- ==================== TAB 1: PROFILE DETAILS & EDIT ==================== -->
-        <div class="tab-pane" *ngIf="activeTab === 'PROFILE'">
-          <!-- View Mode -->
-          <div *ngIf="!isEditing" class="profile-view-wrapper">
-            <div class="content-header-row">
+        <!-- ==================== TAB 1: HỒ SƠ ==================== -->
+        <section class="content-section" *ngIf="activeTab === 'PROFILE'">
+          <ng-container *ngIf="!isEditing">
+            <header class="section-header">
               <div>
-                <h2 class="pane-title">Thông tin tài khoản</h2>
-                <p class="pane-subtitle">Thông tin định danh và rạp chiếu ưa thích của bạn tại THEFILM</p>
+                <h2 class="section-title">Thông tin cá nhân</h2>
+                <p class="section-desc">Quản lý thông tin định danh và rạp chiếu mặc định của bạn.</p>
               </div>
-              <button type="button" class="figma-btn-primary btn-edit-profile" (click)="beginEdit()">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <button type="button" class="btn-primary" (click)="beginEdit()">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 20h9"></path>
                   <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
                 </svg>
-                <span>Chỉnh sửa hồ sơ</span>
+                <span>Chỉnh sửa</span>
               </button>
-            </div>
+            </header>
 
-            <!-- Profile Info Grid -->
-            <div class="profile-info-grid">
-              <!-- Item 1: Display Name -->
-              <article class="info-card">
-                <div class="card-icon-box navy">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                  </svg>
-                </div>
-                <div class="card-text-block">
-                  <span class="info-label">HỌ VÀ TÊN</span>
-                  <strong class="info-value">{{ profile?.displayName || 'Chưa cập nhật họ tên' }}</strong>
-                  <span class="info-hint">Khách hàng thành viên THEFILM</span>
-                </div>
-              </article>
+            <dl class="profile-vertical-list">
+              <div class="field-row">
+                <dt>Họ và tên</dt>
+                <dd>{{ profile?.displayName || 'Chưa cập nhật' }}</dd>
+              </div>
 
-              <!-- Item 2: Email -->
-              <article class="info-card">
-                <div class="card-icon-box blue">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect width="20" height="16" x="2" y="4" rx="2"></rect>
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
-                  </svg>
-                </div>
-                <div class="card-text-block">
-                  <span class="info-label">ĐỊA CHỈ EMAIL</span>
-                  <strong class="info-value">{{ profile?.email || 'Chưa cập nhật email' }}</strong>
-                  <span class="verified-tag">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                    Đã xác thực
+              <div class="field-row">
+                <dt>Email</dt>
+                <dd class="value-with-tag">
+                  <span>{{ profile?.email || 'Chưa cập nhật' }}</span>
+                  <span class="status-tag verified" *ngIf="profile?.email && profile.emailVerified">
+                    ✓ Đã xác thực
                   </span>
-                </div>
-              </article>
-
-              <!-- Item 3: Date of Birth -->
-              <article class="info-card">
-                <div class="card-icon-box gold">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                </div>
-                <div class="card-text-block">
-                  <span class="info-label">NGÀY SINH</span>
-                  <strong class="info-value">
-                    {{ profile?.dateOfBirth ? (profile.dateOfBirth | date: 'dd/MM/yyyy') : 'Chưa cập nhật' }}
-                  </strong>
-                  <span class="birthday-benefit-hint">🎁 Nhận vé xem phim miễn phí tháng sinh nhật</span>
-                </div>
-              </article>
-
-              <!-- Item 4: Favorite Cinema -->
-              <article class="info-card">
-                <div class="card-icon-box red">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-                    <circle cx="12" cy="10" r="3"></circle>
-                  </svg>
-                </div>
-                <div class="card-text-block">
-                  <span class="info-label">RẠP CHIẾU YÊU THÍCH</span>
-                  <strong class="info-value cinema-name-highlight">{{ favoriteCinemaName }}</strong>
-                  <span class="info-hint" *ngIf="loadingCinemas">Đang tải cụm rạp…</span>
-                  <span class="info-hint" *ngIf="!loadingCinemas">Ưu tiên hiển thị lịch chiếu cụm rạp này</span>
-                </div>
-              </article>
-            </div>
-
-            <!-- Quick Cinema Perks Banner -->
-            <div class="member-perks-banner">
-              <div class="perk-item">
-                <div class="perk-bullet">⚡</div>
-                <div class="perk-detail">
-                  <strong>Đặt vé trực tuyến 24/7</strong>
-                  <p>Giữ ghế yêu thích nhanh chóng, không lo hết vé giờ cao điểm.</p>
-                </div>
+                  <ng-container *ngIf="profile?.email && !profile.emailVerified">
+                    <span class="status-tag unverified">Chưa xác thực</span>
+                    <button
+                      type="button"
+                      class="btn-inline-action"
+                      (click)="startEmailVerification()"
+                      [disabled]="sendingVerificationCode"
+                    >
+                      {{ sendingVerificationCode ? 'Đang gửi mã…' : 'Xác thực email' }}
+                    </button>
+                  </ng-container>
+                </dd>
               </div>
 
-              <div class="perk-item">
-                <div class="perk-bullet">🍿</div>
-                <div class="perk-detail">
-                  <strong>Ưu đãi Bắp &amp; Nước</strong>
-                  <p>Giảm ngay 10% khi mua kèm combo bắp nước trực tiếp trên website.</p>
+              <!-- Inline Real OTP Verification Box -->
+              <div class="email-verify-box" *ngIf="isVerifyingEmail && profile?.email && !profile.emailVerified">
+                <div class="verify-head">
+                  <div>
+                    <strong>Xác thực địa chỉ email</strong>
+                    <p>Nhập mã 6 chữ số được gửi tới <strong>{{ profile.email }}</strong></p>
+                  </div>
+                  <button type="button" class="btn-close-verify" (click)="cancelEmailVerification()" aria-label="Đóng">✕</button>
                 </div>
+
+                <div class="verify-controls">
+                  <input
+                    type="text"
+                    class="field-input verify-code-input"
+                    [(ngModel)]="verificationCode"
+                    name="profileVerificationCode"
+                    inputmode="numeric"
+                    maxlength="6"
+                    placeholder="Nhập mã 6 chữ số"
+                    aria-label="Mã xác minh email"
+                    [disabled]="confirmingVerification"
+                  />
+                  <button
+                    type="button"
+                    class="btn-primary btn-sm"
+                    (click)="confirmEmailVerification()"
+                    [disabled]="confirmingVerification || verificationCode.trim().length !== 6"
+                  >
+                    {{ confirmingVerification ? 'Đang xác nhận…' : 'Xác nhận' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-outline btn-sm"
+                    (click)="resendEmailVerificationCode()"
+                    [disabled]="sendingVerificationCode"
+                  >
+                    {{ sendingVerificationCode ? 'Đang gửi…' : 'Gửi lại mã' }}
+                  </button>
+                </div>
+
+                <p class="verify-info" *ngIf="verificationInfo">{{ verificationInfo }}</p>
+                <p class="verify-error" *ngIf="verificationError">{{ verificationError }}</p>
               </div>
 
-              <div class="perk-item">
-                <div class="perk-bullet">🎟️</div>
-                <div class="perk-detail">
-                  <strong>Vé điện tử tiện lợi</strong>
-                  <p>Mã QR quét ngay tại cửa vào phòng chiếu, không cần in vé giấy.</p>
-                </div>
+              <div class="field-row">
+                <dt>Số điện thoại</dt>
+                <dd [class.is-muted]="!(profile?.phone || authService.currentUser()?.phone)">
+                  {{ profile?.phone || authService.currentUser()?.phone || 'Chưa cập nhật' }}
+                </dd>
               </div>
-            </div>
-          </div>
 
-          <!-- Edit Mode Form -->
-          <div *ngIf="isEditing" class="profile-edit-wrapper">
-            <div class="content-header-row">
+              <div class="field-row">
+                <dt>Ngày sinh</dt>
+                <dd [class.is-muted]="!profile?.dateOfBirth">
+                  {{ profile?.dateOfBirth ? (profile.dateOfBirth | date: 'dd/MM/yyyy') : 'Chưa cập nhật' }}
+                </dd>
+              </div>
+
+              <div class="field-row">
+                <dt>Rạp chiếu yêu thích</dt>
+                <dd [class.is-muted]="profile?.preferredCinemaId == null && !loadingCinemas">
+                  {{ loadingCinemas ? 'Đang tải danh sách rạp…' : favoriteCinemaName }}
+                </dd>
+              </div>
+
+              <div class="field-row">
+                <dt>Mã thành viên</dt>
+                <dd class="mono-id">#TF-{{ profile?.appUserId ? ('0000' + profile.appUserId).slice(-4) : '0001' }}</dd>
+              </div>
+            </dl>
+          </ng-container>
+
+          <!-- Edit Mode -->
+          <ng-container *ngIf="isEditing">
+            <header class="section-header">
               <div>
-                <h2 class="pane-title">Chỉnh sửa thông tin hồ sơ</h2>
-                <p class="pane-subtitle">Cập nhật họ tên, ngày sinh và rạp chiếu gần bạn nhất</p>
+                <h2 class="section-title">Chỉnh sửa thông tin</h2>
+                <p class="section-desc">Cập nhật họ tên, ngày sinh và cụm rạp ưu tiên khi đặt vé.</p>
               </div>
-              <button type="button" class="btn-cancel-top" (click)="cancelEdit()">✕ Đóng</button>
-            </div>
+              <button type="button" class="btn-outline btn-sm" (click)="cancelEdit()">Hủy</button>
+            </header>
 
-            <form #profileForm="ngForm" class="figma-form-card" (ngSubmit)="saveProfile()">
-              <div class="form-grid">
-                <!-- Field 1: Họ tên -->
-                <div class="form-group full-width">
+            <form #profileForm="ngForm" class="edit-profile-form" (ngSubmit)="saveProfile()">
+              <div class="form-stack">
+                <div class="form-group">
                   <label for="edit-display-name" class="form-label">
-                    HỌ VÀ TÊN <span class="required-star">*</span>
+                    Họ và tên <span class="required-star">*</span>
                   </label>
                   <input
                     id="edit-display-name"
                     name="displayName"
                     type="text"
-                    class="figma-input"
+                    class="field-input"
                     [(ngModel)]="editDisplayName"
                     required
                     maxlength="200"
                     placeholder="Nhập họ và tên của bạn"
                     autocomplete="name"
                   />
-                  <span class="field-hint">Họ và tên sẽ hiển thị trên thẻ thành viên và vé xem phim điện tử.</span>
                 </div>
 
-                <!-- Field 2: Ngày sinh -->
                 <div class="form-group">
-                  <label for="edit-date-of-birth" class="form-label">NGÀY SINH</label>
+                  <label for="edit-phone" class="form-label">Số điện thoại</label>
+                  <input
+                    id="edit-phone"
+                    name="phone"
+                    type="tel"
+                    class="field-input"
+                    [(ngModel)]="editPhone"
+                    maxlength="20"
+                    placeholder="VD: 0912345678"
+                    autocomplete="tel"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Email đăng nhập</label>
+                  <div class="readonly-field-box">
+                    <span class="readonly-email-text">{{ profile?.email || 'Chưa cập nhật' }}</span>
+                    <span class="status-tag verified" *ngIf="profile?.emailVerified">✓ Đã xác thực</span>
+                    <span class="status-tag unverified" *ngIf="!profile?.emailVerified">Chưa xác thực</span>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="edit-date-of-birth" class="form-label">Ngày sinh</label>
                   <input
                     id="edit-date-of-birth"
                     name="dateOfBirth"
                     type="date"
-                    class="figma-input"
+                    class="field-input"
                     [(ngModel)]="editDateOfBirth"
                     [max]="maxDateOfBirth"
                     autocomplete="bday"
                   />
-                  <span class="field-hint">Dùng để nhận quà sinh nhật và kiểm tra độ tuổi phim phù hợp.</span>
                 </div>
 
-                <!-- Field 3: Rạp yêu thích -->
                 <div class="form-group">
-                  <label for="edit-favorite-cinema" class="form-label">RẠP CHIẾU YÊU THÍCH</label>
-                  <select
-                    id="edit-favorite-cinema"
+                  <label for="edit-favorite-cinema" class="form-label">Rạp chiếu yêu thích</label>
+                  <thefilm-select
+                    inputId="edit-favorite-cinema"
                     name="preferredCinemaId"
-                    class="figma-select"
                     [(ngModel)]="editPreferredCinemaId"
-                  >
-                    <option [ngValue]="null">-- Chưa chọn rạp yêu thích --</option>
-                    <option *ngIf="savedCinemaOptionId as savedCinemaId" [ngValue]="savedCinemaId">
-                      {{ cinemaLabel(savedCinemaId) }}
-                    </option>
-                    <option *ngFor="let cinema of cinemas" [ngValue]="cinema.id">
-                      {{ cinema.name }}
-                    </option>
-                  </select>
-                  <span class="field-hint">Lịch chiếu và rạp mặc định khi bạn bắt đầu đặt vé.</span>
+                    [options]="favoriteCinemaOptions"
+                    placeholder="-- Chưa chọn rạp yêu thích --"
+                    ariaLabel="Rạp chiếu yêu thích"
+                  ></thefilm-select>
                 </div>
               </div>
 
-              <!-- Form Error Alert -->
               <div *ngIf="saveError" class="form-error-alert" role="alert">
-                <span class="alert-icon">⚠️</span>
                 <span>{{ saveError }}</span>
               </div>
 
-              <!-- Form Buttons -->
               <div class="form-actions-row">
                 <button
                   type="submit"
-                  class="figma-btn-primary btn-save-submit"
+                  class="btn-primary"
                   [disabled]="saving || profileForm.invalid"
                 >
                   <span *ngIf="saving" class="btn-spinner" aria-hidden="true"></span>
                   <span>{{ saving ? 'Đang lưu…' : 'Lưu thay đổi' }}</span>
                 </button>
-
                 <button
                   type="button"
-                  class="figma-btn-secondary btn-cancel-edit"
+                  class="btn-outline"
                   (click)="cancelEdit()"
                   [disabled]="saving"
                 >
@@ -392,226 +348,162 @@
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </ng-container>
+        </section>
 
-        <!-- ==================== TAB 2: MEMBERSHIP TIERS & BENEFITS ==================== -->
-        <div class="tab-pane" *ngIf="activeTab === 'MEMBERSHIP'">
-          <div class="content-header-row">
+        <!-- ==================== TAB 2: HẠNG THẺ & ĐẶC QUYỀN ==================== -->
+        <section class="content-section" *ngIf="activeTab === 'MEMBERSHIP'">
+          <header class="section-header">
             <div>
-              <h2 class="pane-title">Hạng thẻ &amp; Đặc quyền thành viên</h2>
-              <p class="pane-subtitle">Tích lũy điểm thưởng qua mỗi lần đặt vé để nâng hạng và mở khóa vô vàn đặc quyền</p>
+              <h2 class="section-title">Hạng thẻ &amp; Đặc quyền</h2>
+              <p class="section-desc">Theo dõi điểm thưởng tích lũy và quyền lợi theo từng cấp độ thành viên.</p>
             </div>
-          </div>
+          </header>
 
-          <!-- Tier Progress Box -->
-          <div class="tier-progress-card">
+          <div class="tier-progress-block">
             <div class="progress-top-row">
-              <div class="progress-info">
-                <span class="progress-tag">TIẾN TRÌNH NÂNG HẠNG</span>
-                <h3 class="progress-current-title">
-                  Bạn đang ở hạng <span class="gold-text">{{ currentTierName }}</span>
-                </h3>
+              <div>
+                <span class="progress-eyebrow">TIẾN TRÌNH HẠNG THẺ</span>
+                <h3 class="progress-title">{{ currentTierName }}</h3>
               </div>
-              <div class="points-badge-box">
-                <span class="badge-sub">Điểm hiện có</span>
-                <strong class="badge-num">{{ memberPoints | number }} / {{ nextTierPoints | number }} P</strong>
+              <div class="points-counter">
+                <strong>{{ memberPoints | number }}</strong>
+                <span>/ {{ nextTierPoints | number }} P</span>
               </div>
             </div>
 
-            <!-- Progress Bar -->
             <div class="progress-bar-track">
               <div class="progress-bar-fill" [style.width.%]="tierProgressPercent"></div>
             </div>
 
-            <div class="progress-bottom-row">
-              <span>Hạng hiện tại: <strong>{{ currentTierCode }}</strong></span>
-              <span class="next-hint" *ngIf="currentTierCode !== 'VVIP'">
-                Còn <strong>{{ (nextTierPoints - memberPoints) | number }} điểm</strong> nữa để nâng hạng <strong>{{ currentTierCode === 'STANDARD' ? 'VIP MEMBER' : 'VVIP DIAMOND' }}</strong>
-              </span>
-              <span class="next-hint" *ngIf="currentTierCode === 'VVIP'">
-                🎉 Bạn đã đạt thứ hạng cao nhất <strong>VVIP DIAMOND</strong>!
-              </span>
-            </div>
+            <p class="progress-caption" *ngIf="currentTierCode !== 'VVIP'">
+              Còn <strong>{{ (nextTierPoints - memberPoints) | number }} điểm</strong> để lên hạng
+              <strong>{{ currentTierCode === 'STANDARD' ? 'VIP Member' : 'VVIP Diamond' }}</strong>
+              (tích lũy 1 điểm cho mỗi 10.000 ₫ chi tiêu).
+            </p>
+            <p class="progress-caption" *ngIf="currentTierCode === 'VVIP'">
+              Bạn đang ở thứ hạng cao nhất <strong>VVIP Diamond</strong> tại THEFILM.
+            </p>
           </div>
 
-          <!-- 3 Tiers Cards Grid -->
-          <div class="tier-cards-grid">
-            <!-- Tier 1: Standard -->
-            <article class="tier-spec-card" [class.highlight-current]="currentTierCode === 'STANDARD'">
-              <div class="current-badge-ribbon" *ngIf="currentTierCode === 'STANDARD'">HẠNG CỦA BẠN</div>
-              <div class="tier-header standard">
-                <span class="tier-name">STANDARD</span>
-                <span class="tier-points-req">0 - 499 Điểm</span>
+          <div class="tier-vertical-list">
+            <article class="tier-row-item" [class.is-current]="currentTierCode === 'STANDARD'">
+              <div class="tier-row-meta">
+                <h3>STANDARD</h3>
+                <span class="tier-range">0 – 499 điểm</span>
+                <span class="current-tag" *ngIf="currentTierCode === 'STANDARD'">Hạng hiện tại</span>
               </div>
               <ul class="tier-benefits-list">
-                <li><span class="check">✓</span> Tích lũy <strong>1 điểm cho mỗi 10.000đ</strong> chi tiêu vé &amp; bắp nước</li>
-                <li><span class="check">✓</span> Đổi điểm nhận vé xem phim và voucher giảm giá</li>
-                <li><span class="check">✓</span> Nhận bản tin điện ảnh và ưu đãi sớm</li>
+                <li>Tích lũy 1 điểm / 10.000 ₫ chi tiêu vé &amp; bắp nước</li>
+                <li>Đổi điểm nhận voucher giảm giá</li>
+                <li>Nhận thông báo suất chiếu sớm</li>
               </ul>
             </article>
 
-            <!-- Tier 2: VIP -->
-            <article class="tier-spec-card" [class.highlight-current]="currentTierCode === 'VIP'">
-              <div class="current-badge-ribbon" *ngIf="currentTierCode === 'VIP'">HẠNG CỦA BẠN</div>
-              <div class="tier-header vip">
-                <span class="tier-name">VIP MEMBER</span>
-                <span class="tier-points-req">500 - 1.499 Điểm</span>
+            <article class="tier-row-item" [class.is-current]="currentTierCode === 'VIP'">
+              <div class="tier-row-meta">
+                <h3>VIP MEMBER</h3>
+                <span class="tier-range">500 – 1.499 điểm</span>
+                <span class="current-tag" *ngIf="currentTierCode === 'VIP'">Hạng hiện tại</span>
               </div>
               <ul class="tier-benefits-list">
-                <li><span class="check">✓</span> Tích lũy <strong>1 điểm cho mỗi 10.000đ</strong> chi tiêu</li>
-                <li><span class="check">✓</span> <strong>Tặng 01 vé xem phim 2D</strong> vào tháng sinh nhật</li>
-                <li><span class="check">✓</span> Giảm <strong>10%</strong> toàn bộ menu Bắp &amp; Nước</li>
-                <li><span class="check">✓</span> Lối vào ưu tiên check-in tại quầy vé</li>
+                <li>Tích lũy 1 điểm / 10.000 ₫ chi tiêu</li>
+                <li>Tặng 01 vé 2D vào tháng sinh nhật</li>
+                <li>Giảm 10% combo bắp &amp; nước</li>
+                <li>Ưu tiên check-in tại quầy vé</li>
               </ul>
             </article>
 
-            <!-- Tier 3: VVIP Diamond -->
-            <article class="tier-spec-card" [class.highlight-current]="currentTierCode === 'VVIP'">
-              <div class="current-badge-ribbon" *ngIf="currentTierCode === 'VVIP'">HẠNG CỦA BẠN</div>
-              <div class="tier-header vvip">
-                <span class="tier-name">VVIP DIAMOND</span>
-                <span class="tier-points-req">1.500+ Điểm</span>
+            <article class="tier-row-item" [class.is-current]="currentTierCode === 'VVIP'">
+              <div class="tier-row-meta">
+                <h3>VVIP DIAMOND</h3>
+                <span class="tier-range">1.500+ điểm</span>
+                <span class="current-tag" *ngIf="currentTierCode === 'VVIP'">Hạng hiện tại</span>
               </div>
               <ul class="tier-benefits-list">
-                <li><span class="check">✓</span> Tích lũy <strong>1 điểm cho mỗi 10.000đ</strong> chi tiêu</li>
-                <li><span class="check">✓</span> <strong>Tặng 04 vé xem phim 2D</strong> trong năm</li>
-                <li><span class="check">✓</span> Combo Bắp &amp; Nước VIP ngày sinh nhật</li>
-                <li><span class="check">✓</span> Miễn phụ thu khi chọn ghế Sweetbox</li>
-                <li><span class="check">✓</span> Thư mời dự lễ ra mắt phim &amp; suất chiếu sớm</li>
+                <li>Tích lũy 1 điểm / 10.000 ₫ chi tiêu</li>
+                <li>Tặng 04 vé 2D trong năm &amp; combo sinh nhật</li>
+                <li>Miễn phụ thu ghế đôi Sweetbox</li>
+                <li>Thư mời sự kiện công chiếu đặc biệt</li>
               </ul>
             </article>
           </div>
-        </div>
+        </section>
 
-        <!-- ==================== TAB 3: VOUCHERS & COUPONS ==================== -->
-        <div class="tab-pane" *ngIf="activeTab === 'VOUCHERS'">
-          <div class="content-header-row">
+        <!-- ==================== TAB 3: ƯU ĐÃI & VOUCHER ==================== -->
+        <section class="content-section" *ngIf="activeTab === 'VOUCHERS'">
+          <header class="section-header">
             <div>
-              <h2 class="pane-title">Kho Voucher &amp; Ưu đãi của bạn</h2>
-              <p class="pane-subtitle">Áp dụng mã giảm giá khi thanh toán tại bước Đặt vé để nhận chiết khấu tốt nhất (Dữ liệu thực từ hệ thống)</p>
+              <h2 class="section-title">Kho Voucher &amp; Ưu đãi</h2>
+              <p class="section-desc">Sao chép mã giảm giá và áp dụng trực tiếp ở bước thanh toán đặt vé.</p>
             </div>
-            <button type="button" class="figma-btn-secondary" (click)="loadVouchers()" [disabled]="loadingVouchers">
-              <span *ngIf="loadingVouchers" class="btn-spinner"></span>
-              <span>{{ loadingVouchers ? 'Đang tải…' : 'Làm mới' }}</span>
+            <button type="button" class="btn-outline btn-sm" (click)="loadVouchers()" [disabled]="loadingVouchers">
+              {{ loadingVouchers ? 'Đang tải…' : 'Làm mới' }}
             </button>
+          </header>
+
+          <div *ngIf="loadingVouchers" class="state-box">
+            <span class="spinner-ring dark" aria-hidden="true"></span>
+            <p>Đang tải danh sách voucher…</p>
           </div>
 
-          <!-- Loading State -->
-          <div *ngIf="loadingVouchers" class="pane-loading-box">
-            <div class="figma-spinner"></div>
-            <p>Đang tải danh sách voucher ưu đãi…</p>
-          </div>
-
-          <!-- Error State -->
-          <div *ngIf="voucherError && !loadingVouchers" class="pane-error-box">
-            <span class="error-emoji">⚠️</span>
+          <div *ngIf="voucherError && !loadingVouchers" class="state-box is-error">
             <p>{{ voucherError }}</p>
-            <button type="button" class="figma-btn-secondary" (click)="loadVouchers()">Thử lại</button>
+            <button type="button" class="btn-outline btn-sm" (click)="loadVouchers()">Thử lại</button>
           </div>
 
-          <!-- Empty State -->
-          <div *ngIf="!loadingVouchers && !voucherError && vouchers.length === 0" class="pane-empty-box">
-            <div class="empty-icon-circle">🎟️</div>
-            <h3 class="empty-title">Chưa có mã ưu đãi nào</h3>
-            <p class="empty-desc">Các mã giảm giá dành riêng cho thành viên sẽ xuất hiện tại đây khi rạp phát hành chiến dịch khuyến mãi.</p>
+          <div *ngIf="!loadingVouchers && !voucherError && vouchers.length === 0" class="state-box">
+            <p>Hiện chưa có mã ưu đãi khả dụng.</p>
           </div>
 
-          <!-- Voucher Cards List -->
-          <div class="vouchers-grid" *ngIf="!loadingVouchers && !voucherError && vouchers.length > 0">
-            <article class="tix-voucher-card" *ngFor="let v of vouchers">
-              <!-- Left Ticket Scallop Stub -->
-              <div class="voucher-stub">
-                <span class="stub-discount">{{ v.discountDisplay }}</span>
-                <span class="stub-badge">{{ v.badge }}</span>
+          <div class="vouchers-vertical-list" *ngIf="!loadingVouchers && !voucherError && vouchers.length > 0">
+            <article class="voucher-row-card" *ngFor="let v of vouchers">
+              <div class="voucher-discount-box">
+                <strong>{{ v.discountDisplay }}</strong>
               </div>
 
-              <!-- Right Ticket Content -->
-              <div class="voucher-body">
-                <div class="voucher-body-header">
-                  <h3 class="voucher-title">{{ v.title }}</h3>
-                  <span class="voucher-condition">{{ v.minSpend }}</span>
+              <div class="voucher-main">
+                <div class="voucher-top">
+                  <h3>{{ v.title }}</h3>
+                  <span class="voucher-tag">{{ v.minSpend }}</span>
                 </div>
                 <p class="voucher-desc">{{ v.description }}</p>
-
-                <div class="voucher-footer-row">
-                  <div class="expiry-block">
-                    <span class="expiry-lbl">Hạn sử dụng:</span>
-                    <strong class="expiry-val">{{ v.expiryDate }}</strong>
-                  </div>
-
-                  <div class="voucher-actions">
-                    <button
-                      type="button"
-                      class="btn-copy-code"
-                      (click)="copyVoucherCode(v.code)"
-                      [class.copied]="copiedVoucher === v.code"
-                      title="Nhấp để sao chép mã"
-                    >
-                      <span>{{ copiedVoucher === v.code ? '✓ Đã chép' : v.code }}</span>
-                    </button>
-
-                    <a routerLink="/movies" class="figma-btn-primary btn-use-voucher">
-                      Dùng ngay
-                    </a>
-                  </div>
+                <div class="voucher-meta">
+                  <span>HSD: <strong>{{ v.expiryDate }}</strong></span>
                 </div>
+              </div>
+
+              <div class="voucher-actions">
+                <button
+                  type="button"
+                  class="btn-copy-code"
+                  (click)="copyVoucherCode(v.code)"
+                  [class.copied]="copiedVoucher === v.code"
+                  title="Sao chép mã"
+                >
+                  {{ copiedVoucher === v.code ? '✓ Đã chép' : v.code }}
+                </button>
+                <a routerLink="/movies" class="btn-primary btn-sm">Dùng ngay</a>
               </div>
             </article>
           </div>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
+  </ng-container>
 
-    <!-- ==================== UNAUTHENTICATED VIEW ==================== -->
-    <ng-template #unauthenticatedView>
-      <section class="unauth-hero-card" aria-labelledby="unauth-title">
-        <div class="unauth-glow"></div>
-        <div class="unauth-inner">
-          <div class="unauth-brand-badge">
-            <span class="unauth-badge-text">THEFILM MEMBER PASS</span>
-          </div>
-
-          <h2 id="unauth-title" class="unauth-title">
-            Trải nghiệm trọn vẹn đặc quyền<br />dành riêng cho thành viên THEFILM
-          </h2>
-
-          <p class="unauth-desc">
-            Đăng nhập hoặc đăng ký tài khoản để tích điểm đổi vé xem phim miễn phí, nhận quà sinh nhật và quản lý vé điện tử một cách tiện lợi.
-          </p>
-
-          <!-- 3 Feature Highlights -->
-          <div class="unauth-features-row">
-            <div class="feature-box">
-              <div class="feature-icon">🎟️</div>
-              <strong>Tích điểm 5 - 12%</strong>
-              <p>Quy đổi điểm thưởng nhận vé xem phim và combo bắp nước miễn phí.</p>
-            </div>
-
-            <div class="feature-box">
-              <div class="feature-icon">🎂</div>
-              <strong>Quà tặng sinh nhật</strong>
-              <p>Vé 2D miễn phí và ưu đãi đặc quyền trong tháng sinh nhật của bạn.</p>
-            </div>
-
-            <div class="feature-box">
-              <div class="feature-icon">⚡</div>
-              <strong>Đặt vé 1 chạm</strong>
-              <p>Lưu rạp yêu thích, thanh toán nhanh chóng và nhận mã QR vào phòng chiếu.</p>
-            </div>
-          </div>
-
-          <!-- Actions -->
-          <div class="unauth-actions-group">
-            <a routerLink="/auth" class="figma-btn-primary btn-unauth-login">
-              <span>ĐĂNG NHẬP / ĐĂNG KÝ NGAY</span>
-            </a>
-            <a routerLink="/movies" class="figma-btn-secondary btn-unauth-explore">
-              Xem lịch chiếu phim
-            </a>
-          </div>
-        </div>
-      </section>
-    </ng-template>
-  </div>
+  <!-- ==================== UNAUTHENTICATED VIEW ==================== -->
+  <ng-template #unauthenticatedView>
+    <section class="unauth-card" aria-labelledby="unauth-title">
+      <span class="unauth-kicker">THEFILM MEMBER</span>
+      <h1 id="unauth-title" class="unauth-title">Quản lý tài khoản &amp; đặc quyền thành viên</h1>
+      <p class="unauth-desc">
+        Đăng nhập để tích điểm thưởng qua mỗi vé đặt, lưu rạp chiếu yêu thích và sử dụng kho voucher ưu đãi.
+      </p>
+      <div class="unauth-actions">
+        <a routerLink="/auth" class="btn-primary">Đăng nhập / Đăng ký</a>
+        <a routerLink="/movies" class="btn-outline">Xem lịch chiếu</a>
+      </div>
+    </section>
+  </ng-template>
 </div>

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 import { AuthService, UserProfile, BookingService, ApiVoucher } from '@the-film/customer/data-access';
+import { SelectComponent, SelectOption } from '@the-film/shared/ui';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -19,6 +20,7 @@ interface CinemaOption {
 
 interface UpdateCustomerProfileRequest {
   displayName: string;
+  phone: string;
   preferredCinemaId: number | null;
   dateOfBirth: string | null;
 }
@@ -38,7 +40,7 @@ export interface MemberVoucher {
 @Component({
   selector: 'thefilm-member-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, SelectComponent],
   templateUrl: './member-profile.component.html',
   styleUrl: './member-profile.component.scss',
 })
@@ -62,9 +64,18 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
   saveError = '';
   saveSuccess = '';
   editDisplayName = '';
+  editPhone = '';
   editDateOfBirth = '';
   editPreferredCinemaId: number | null = null;
   readonly maxDateOfBirth = this.localDateToday();
+
+  // Inline Email Verification State
+  isVerifyingEmail = false;
+  verificationCode = '';
+  sendingVerificationCode = false;
+  confirmingVerification = false;
+  verificationError = '';
+  verificationInfo = '';
 
   // Loyalty Points & Tiers (Real data synchronized with DB and orders)
   memberPoints = 0;
@@ -150,6 +161,22 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
     const savedCinemaId = this.profile?.preferredCinemaId;
     if (savedCinemaId == null || this.cinemas.some((cinema) => cinema.id === savedCinemaId)) return null;
     return savedCinemaId;
+  }
+
+  get favoriteCinemaOptions(): SelectOption<number | null>[] {
+    const opts: SelectOption<number | null>[] = [
+      { value: null, label: '-- Chưa chọn rạp yêu thích --' },
+    ];
+    if (this.savedCinemaOptionId !== null) {
+      opts.push({
+        value: this.savedCinemaOptionId,
+        label: this.cinemaLabel(this.savedCinemaOptionId),
+      });
+    }
+    for (const cinema of this.cinemas) {
+      opts.push({ value: cinema.id, label: cinema.name });
+    }
+    return opts;
   }
 
   get tierProgressPercent(): number {
@@ -293,6 +320,7 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
   beginEdit(): void {
     if (!this.profile) return;
     this.editDisplayName = this.profile.displayName ?? '';
+    this.editPhone = this.profile.phone ?? this.authService.currentUser()?.phone ?? '';
     this.editDateOfBirth = this.profile.dateOfBirth ?? '';
     this.editPreferredCinemaId = this.profile.preferredCinemaId ?? null;
     this.saveError = '';
@@ -324,6 +352,12 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const phone = this.editPhone.trim();
+    if (phone && !/^[0-9+()\s.-]{8,20}$/.test(phone)) {
+      this.saveError = 'Số điện thoại không hợp lệ (cần từ 8 đến 20 ký tự số).';
+      return;
+    }
+
     const dateOfBirth = this.editDateOfBirth.trim();
     if (dateOfBirth && (!this.isValidDate(dateOfBirth) || dateOfBirth > this.maxDateOfBirth)) {
       this.saveError = 'Ngày sinh không được lớn hơn ngày hiện tại.';
@@ -332,6 +366,7 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
 
     const request: UpdateCustomerProfileRequest = {
       displayName,
+      phone,
       preferredCinemaId: this.editPreferredCinemaId,
       dateOfBirth: dateOfBirth || null,
     };
@@ -342,10 +377,14 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
       map((response) => this.unwrap(response)),
     ).subscribe({
       next: (profile) => {
-        this.profile = profile;
+        this.profile = {
+          ...profile,
+          phone: profile.phone ?? (phone || null),
+        };
         this.saving = false;
         this.isEditing = false;
         this.saveSuccess = 'Hồ sơ thành viên của bạn đã được cập nhật thành công.';
+        this.authService.getProfile().subscribe({ error: () => undefined });
         this.cdr.markForCheck();
       },
       error: (error: unknown) => {
@@ -354,6 +393,74 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  startEmailVerification(): void {
+    const email = this.profile?.email?.trim();
+    if (!email || this.profile?.emailVerified || this.sendingVerificationCode) return;
+    this.isVerifyingEmail = true;
+    this.verificationCode = '';
+    this.verificationError = '';
+    this.verificationInfo = '';
+    this.resendEmailVerificationCode();
+  }
+
+  resendEmailVerificationCode(): void {
+    const email = this.profile?.email?.trim();
+    if (!email || this.sendingVerificationCode) return;
+    this.sendingVerificationCode = true;
+    this.verificationError = '';
+    this.verificationInfo = '';
+    this.authService.resendEmailVerification(email).subscribe({
+      next: () => {
+        this.sendingVerificationCode = false;
+        this.verificationInfo = `Mã xác minh 6 chữ số đã được gửi tới ${email}. Vui lòng kiểm tra hộp thư (hoặc thư rác).`;
+        this.cdr.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.sendingVerificationCode = false;
+        this.verificationError = this.friendlyError(error, 'Chưa thể gửi mã xác minh. Vui lòng thử lại.');
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  confirmEmailVerification(): void {
+    const email = this.profile?.email?.trim();
+    const code = this.verificationCode.trim();
+    if (!email || this.confirmingVerification) return;
+    if (!/^\d{6}$/.test(code)) {
+      this.verificationError = 'Vui lòng nhập đủ 6 chữ số xác minh.';
+      return;
+    }
+    this.confirmingVerification = true;
+    this.verificationError = '';
+    this.authService.verifyEmail(email, code).subscribe({
+      next: (verifiedUser) => {
+        this.confirmingVerification = false;
+        this.isVerifyingEmail = false;
+        this.verificationCode = '';
+        this.verificationInfo = '';
+        if (this.profile) {
+          this.profile = { ...this.profile, ...verifiedUser, emailVerified: true };
+        }
+        this.saveSuccess = 'Email của bạn đã được xác thực thành công.';
+        this.loadProfile();
+        this.cdr.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.confirmingVerification = false;
+        this.verificationError = this.friendlyError(error, 'Mã xác minh không hợp lệ hoặc đã hết hạn.');
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  cancelEmailVerification(): void {
+    this.isVerifyingEmail = false;
+    this.verificationCode = '';
+    this.verificationError = '';
+    this.verificationInfo = '';
   }
 
   logout(): void {
@@ -370,6 +477,7 @@ export class MemberProfileComponent implements OnInit, OnDestroy {
 
   private resetEditValues(): void {
     this.editDisplayName = this.profile?.displayName ?? '';
+    this.editPhone = this.profile?.phone ?? this.authService.currentUser()?.phone ?? '';
     this.editDateOfBirth = this.profile?.dateOfBirth ?? '';
     this.editPreferredCinemaId = this.profile?.preferredCinemaId ?? null;
   }

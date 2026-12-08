@@ -7,6 +7,8 @@ import {
   MovieCardComponent,
   QuickBookingComponent,
   QuickBookingSearchParams,
+  SelectComponent,
+  SelectOption,
 } from '@the-film/shared/ui';
 
 @Component({
@@ -18,6 +20,7 @@ import {
     FormsModule,
     MovieCardComponent,
     QuickBookingComponent,
+    SelectComponent,
   ],
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss',
@@ -26,8 +29,15 @@ export class HomeComponent implements OnInit {
   movies: Movie[] = [];
   nowShowingMovies: Movie[] = [];
   upcomingMovies: Movie[] = [];
+  premiereMovies: Movie[] = [];
   cinemas: Cinema[] = [];
   selectedArea = '';
+  readonly areaOptions: SelectOption<string>[] = [
+    { value: '', label: 'Chọn khu vực' },
+    { value: 'HCM', label: 'TP. Hồ Chí Minh' },
+    { value: 'HN', label: 'Hà Nội' },
+    { value: 'DN', label: 'Đà Nẵng' },
+  ];
 
   heroIndex = 0;
   spotlightImageErrors = new Set<string>();
@@ -41,8 +51,9 @@ export class HomeComponent implements OnInit {
   ngOnInit(): void {
     this.cinemaService.getMovies().subscribe((movies) => {
       this.movies = movies;
+      this.upcomingMovies = movies.filter((m) => m.status === 'COMING_SOON');
+      this.premiereMovies = movies.filter((m) => m.status === 'NOT_SCHEDULED').slice(0, 4);
       this.nowShowingMovies = movies.filter((m) => m.status === 'NOW_SHOWING').slice(0, 4);
-      this.upcomingMovies = movies.filter((m) => m.status !== 'NOW_SHOWING');
       this.cdr.markForCheck();
     });
 

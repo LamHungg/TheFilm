@@ -1,0 +1,74 @@
+:host {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.date-time-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+
+  &.time-only {
+    display: block;
+  }
+
+  &.disabled {
+    opacity: 0.6;
+  }
+}
+
+.date-part,
+.time-control input {
+  height: 36px;
+  min-width: 0;
+  border: 1px solid #d9dfeb;
+  border-radius: 8px;
+  background: #f8f9fc;
+  color: #1a2b4b;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+
+  &:focus {
+    border-color: #315b9b;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(49, 91, 155, 0.12);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.date-part {
+  width: 100%;
+  padding: 0 9px;
+}
+
+.time-control {
+  min-width: 0;
+
+  input {
+    width: 100%;
+    padding: 0 8px;
+  }
+}
+
+.compact {
+  .time-control input,
+  .date-part {
+    height: 30px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .date-time-picker:not(.time-only) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

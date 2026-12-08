@@ -31,7 +31,7 @@
     <div class="tix-card" data-node-id="475:4932">
       <!-- Title -->
       <h1 class="tix-card-title">
-        {{ isVerificationMode ? 'Xác minh email' : isLoginMode ? 'Đăng nhập TIX ID' : 'Đăng ký TIX ID' }}
+        {{ isVerificationMode ? 'Xác minh email' : isForgotPasswordMode ? 'Quên mật khẩu' : isLoginMode ? 'Đăng nhập TIX ID' : 'Đăng ký TIX ID' }}
       </h1>
 
       <!-- Feedback / Error messages -->
@@ -108,8 +108,13 @@
           <button type="submit" class="tix-btn-primary" [disabled]="isLoading || verificationCode.length !== 6">
             Xác minh email
           </button>
-          <button type="button" class="tix-btn-secondary" [disabled]="isLoading" (click)="resendVerificationCode()">
-            Gửi lại mã
+          <button
+            type="button"
+            class="tix-btn-secondary"
+            [disabled]="isLoading || verifyResendCooldown > 0"
+            (click)="resendVerificationCode()"
+          >
+            {{ verifyResendCooldown > 0 ? 'Gửi lại mã (' + verifyResendCooldown + 's)' : 'Gửi lại mã' }}
           </button>
         </div>
       </form>
@@ -121,7 +126,7 @@
 
       <!-- FORM: ĐĂNG NHẬP CỤC BỘ (chỉ dùng khi không cấu hình OIDC) -->
       <form
-        *ngIf="isLoginMode && !usesOidc && !isVerificationMode"
+        *ngIf="isLoginMode && !usesOidc && !isVerificationMode && !isForgotPasswordMode"
         class="tix-form"
         (ngSubmit)="submitLogin()"
         autocomplete="on"
@@ -174,6 +179,16 @@
               />
             </button>
           </div>
+          <div class="tix-forgot-row">
+            <button
+              type="button"
+              class="tix-forgot-link"
+              [disabled]="isLoading"
+              (click)="openForgotPassword()"
+            >
+              Quên mật khẩu?
+            </button>
+          </div>
         </div>
 
         <!-- Buttons: Submit & Switch -->
@@ -199,9 +214,176 @@
         </div>
       </form>
 
+      <!-- FORM: QUÊN MẬT KHẨU / ĐẶT LẠI MẬT KHẨU -->
+      <form
+        *ngIf="isForgotPasswordMode && !usesOidc && !isVerificationMode && resetStep === 'EMAIL'"
+        class="tix-form"
+        (ngSubmit)="submitPasswordResetRequest()"
+        autocomplete="on"
+      >
+        <p class="tix-switch-hint">
+          Nhập email tài khoản của bạn để nhận mã xác minh 6 chữ số đặt lại mật khẩu.
+        </p>
+
+        <div class="tix-field-group">
+          <label for="reset-email" class="tix-label">EMAIL ĐĂNG KÝ</label>
+          <div class="tix-input-box">
+            <input
+              id="reset-email"
+              type="email"
+              name="resetEmail"
+              class="tix-input"
+              [(ngModel)]="resetEmail"
+              placeholder="Nhập địa chỉ email của bạn"
+              autocomplete="email"
+              required
+              [disabled]="isLoading"
+            />
+          </div>
+        </div>
+
+        <div class="tix-actions">
+          <button type="submit" class="tix-btn-primary" [disabled]="isLoading">
+            Gửi mã xác minh
+          </button>
+          <button
+            type="button"
+            class="tix-btn-secondary"
+            [disabled]="isLoading"
+            (click)="closeForgotPassword()"
+          >
+            Quay lại đăng nhập
+          </button>
+        </div>
+      </form>
+
+      <form
+        *ngIf="isForgotPasswordMode && !usesOidc && !isVerificationMode && resetStep === 'CODE'"
+        class="tix-form"
+        (ngSubmit)="submitPasswordResetCodeVerify()"
+        autocomplete="off"
+      >
+        <p class="tix-switch-hint">
+          Nhập mã 6 chữ số đã gửi tới <strong>{{ resetEmail }}</strong> để tiếp tục.
+        </p>
+
+        <div class="tix-field-group">
+          <label for="reset-code" class="tix-label">MÃ XÁC MINH</label>
+          <div class="tix-input-box">
+            <input
+              id="reset-code"
+              type="text"
+              name="resetCode"
+              class="tix-input"
+              [(ngModel)]="resetCode"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              pattern="[0-9]{6}"
+              placeholder="Nhập mã 6 chữ số"
+              required
+              [disabled]="isLoading"
+            />
+          </div>
+        </div>
+
+        <div class="tix-actions">
+          <button type="submit" class="tix-btn-primary" [disabled]="isLoading">
+            Xác nhận mã
+          </button>
+          <button
+            type="button"
+            class="tix-btn-secondary"
+            [disabled]="isLoading || resetResendCooldown > 0"
+            (click)="submitPasswordResetRequest()"
+          >
+            {{ resetResendCooldown > 0 ? 'Gửi lại mã (' + resetResendCooldown + 's)' : 'Gửi lại mã' }}
+          </button>
+          <button
+            type="button"
+            class="tix-forgot-link tix-forgot-center"
+            [disabled]="isLoading"
+            (click)="closeForgotPassword()"
+          >
+            Quay lại đăng nhập
+          </button>
+        </div>
+      </form>
+
+      <form
+        *ngIf="isForgotPasswordMode && !usesOidc && !isVerificationMode && resetStep === 'PASSWORD'"
+        class="tix-form"
+        (ngSubmit)="submitPasswordResetConfirm()"
+        autocomplete="off"
+      >
+        <p class="tix-switch-hint">
+          Xác minh thành công cho <strong>{{ resetEmail }}</strong>. Vui lòng tạo mật khẩu mới.
+        </p>
+
+        <div class="tix-field-group">
+          <label for="reset-new-pwd" class="tix-label">MẬT KHẨU MỚI</label>
+          <div class="tix-input-box">
+            <input
+              id="reset-new-pwd"
+              [type]="showResetPassword ? 'text' : 'password'"
+              name="resetNewPassword"
+              class="tix-input"
+              [(ngModel)]="resetNewPassword"
+              placeholder="Tối thiểu 6 ký tự"
+              autocomplete="new-password"
+              required
+              [disabled]="isLoading"
+            />
+            <button
+              type="button"
+              class="tix-eye-btn"
+              (click)="toggleResetPasswordVisibility()"
+              [attr.aria-label]="showResetPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'"
+            >
+              <img
+                [src]="showResetPassword ? '/assets/auth/eye-hide.svg' : '/assets/auth/eye-show.svg'"
+                alt=""
+                class="tix-eye-icon"
+              />
+            </button>
+          </div>
+        </div>
+
+        <div class="tix-field-group">
+          <label for="reset-confirm-pwd" class="tix-label">XÁC NHẬN MẬT KHẨU MỚI</label>
+          <div class="tix-input-box">
+            <input
+              id="reset-confirm-pwd"
+              [type]="showResetPassword ? 'text' : 'password'"
+              name="resetConfirmPassword"
+              class="tix-input"
+              [(ngModel)]="resetConfirmPassword"
+              placeholder="Nhập lại mật khẩu mới"
+              autocomplete="new-password"
+              required
+              [disabled]="isLoading"
+            />
+          </div>
+        </div>
+
+        <div class="tix-actions">
+          <button type="submit" class="tix-btn-primary" [disabled]="isLoading">
+            Đặt lại mật khẩu
+          </button>
+          <button
+            type="button"
+            class="tix-forgot-link tix-forgot-center"
+            [disabled]="isLoading"
+            (click)="closeForgotPassword()"
+          >
+            Quay lại đăng nhập
+          </button>
+        </div>
+      </form>
+
       <!-- FORM: ĐĂNG KÝ CỤC BỘ (chỉ dùng khi không cấu hình OIDC) -->
       <form
-        *ngIf="!isLoginMode && !usesOidc && !isVerificationMode"
+        *ngIf="!isLoginMode && !usesOidc && !isVerificationMode && !isForgotPasswordMode"
         class="tix-form"
         (ngSubmit)="submitRegister()"
         autocomplete="on"

@@ -32,7 +32,7 @@ export class CinemasComponent implements OnInit {
   }
 
   getHeaderClass(index: number): string {
-    const classes = ['brand-red', 'brand-navy', 'brand-teal'];
+    const classes = ['brand-navy', 'brand-blue', 'brand-teal'];
     return classes[index % classes.length];
   }
 

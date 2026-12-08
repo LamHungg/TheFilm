@@ -4,6 +4,9 @@ export interface FnbCombo {
   description: string;
   price: number;
   imageUrl: string;
-  category: 'COMBO' | 'POPCORN' | 'DRINK';
+  category: 'COMBO' | 'POPCORN' | 'DRINK' | 'SNACK';
+  productCode?: string;
+  unitCode?: string;
+  availableQuantity?: number | null;
   quantity: number;
 }

@@ -46,8 +46,8 @@
   --radius-pill: 999px;
   --radius-card: 16px;
   --radius-card-lg: 16px;
-  --radius-input: 6px;
-  --radius-btn: 6px;
+  --radius-input: 8px;
+  --radius-btn: 8px;
   --radius-sm: 4px;
 
   /* Global Typography (Figma uses Roboto) */
@@ -106,27 +106,27 @@ button, input, select, textarea {
    GLOBAL FIGMA UI COMPONENTS: BUTTONS (btn), COMBOBOXES (cbx), CHECKBOXES
    ======================================================== */
 
-/* Figma Primary Button (Soft Calm Navy-Blue + Crisp White Text) */
+/* Figma Primary Button (Royal Navy Gradient + Crisp White Text) */
 .figma-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  height: 44px;
-  padding: 0 1.65rem;
+  height: 42px;
+  padding: 0 1.5rem;
   background: linear-gradient(135deg, #2b4b87 0%, #1e3562 100%);
   background-color: #223b6b;
   color: #ffffff !important;
   font-family: var(--font-family);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.02em;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-btn);
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(30, 53, 98, 0.16);
+  box-shadow: 0 3px 10px rgba(30, 53, 98, 0.16);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
@@ -161,9 +161,9 @@ button, input, select, textarea {
   background-color: var(--bg-white);
   color: var(--primary) !important;
   font-family: var(--font-family);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
-  border: 1.5px solid var(--border-light);
+  border: 1.5px solid var(--border-divider);
   border-radius: var(--radius-btn);
   cursor: pointer;
   text-decoration: none;
@@ -172,16 +172,19 @@ button, input, select, textarea {
 
   &:hover {
     border-color: var(--primary);
-    background-color: var(--bg-subtle);
+    background-color: var(--primary-light);
     color: var(--primary) !important;
   }
 }
 
 /* Figma Combobox / Select Dropdown (.figma-select) */
 .figma-select, select.figma-control {
+  -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
   width: 100%;
   height: 42px;
+  line-height: 40px;
   background-color: var(--bg-subtle);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-input);
@@ -306,5 +309,205 @@ button, input, select, textarea {
 
   &:hover {
     background-color: #DBEAFE;
+  }
+}
+
+/* ========================================================
+   MOTION: ROUTE TRANSITIONS & DIRECTIONAL SCROLL REVEAL
+   ======================================================== */
+@keyframes thefilmRouteEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tfTabFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.thefilm-route-animating {
+  animation: thefilmRouteEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tf-reveal {
+  transition:
+    opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.tf-reveal.tf-reveal-from-bottom {
+  opacity: 0;
+  transform: translateY(22px);
+}
+
+.tf-reveal.tf-reveal-from-top {
+  opacity: 0;
+  transform: translateY(-16px);
+}
+
+.tf-reveal.tf-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .thefilm-route-animating,
+  .tf-reveal {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: 165mm 165mm;
+    margin: 0;
+  }
+
+  body.ticket-pdf-mode,
+  body.admin-ticket-print {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.ticket-pdf-mode .thefilm-app-shell,
+  body.ticket-pdf-mode .app-main-content,
+  body.admin-ticket-print .thefilm-app-shell,
+  body.admin-ticket-print .app-main-content,
+  body.admin-ticket-print .ops-shell,
+  body.admin-ticket-print .ops-main-wrapper,
+  body.admin-ticket-print .ops-content-area {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.ticket-pdf-mode .thefilm-header,
+  body.ticket-pdf-mode .thefilm-footer,
+  body.ticket-pdf-mode .tickets-sidebar,
+  body.ticket-pdf-mode .page-header,
+  body.ticket-pdf-mode .toolbar-row,
+  body.ticket-pdf-mode .tickets-loading-banner,
+  body.ticket-pdf-mode .ticket-card:not(.print-target),
+  body.ticket-pdf-mode .empty-state,
+  body.ticket-pdf-mode .qr-modal-backdrop,
+  body.ticket-pdf-mode .success-hero-center,
+  body.ticket-pdf-mode .success-actions,
+  body.ticket-pdf-mode .pdf-export-hint,
+  body.admin-ticket-print .ops-sidebar,
+  body.admin-ticket-print .ops-header,
+  body.admin-ticket-print .ticketing-view > *:not(.ticket-modal-backdrop) {
+    display: none !important;
+  }
+
+  body.ticket-pdf-mode .figma-split-layout,
+  body.ticket-pdf-mode .tickets-content,
+  body.ticket-pdf-mode .ticket-list {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+
+  body.ticket-pdf-mode .step-success-canvas {
+    display: block !important;
+    width: 100% !important;
+    max-width: 165mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.ticket-pdf-mode .ticket-card.print-target {
+    display: flex !important;
+    align-items: center;
+    width: 100% !important;
+    max-width: 165mm !important;
+    margin: 0 !important;
+    padding: 6mm !important;
+    border: 1px solid #d4dbe6 !important;
+    border-radius: 4mm;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.admin-ticket-print .ticket-modal-backdrop {
+    position: static !important;
+    display: block !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+  }
+
+  body.admin-ticket-print .figma-ticket-modal {
+    width: 100% !important;
+    max-width: 165mm !important;
+    margin: 0 !important;
+    filter: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.admin-ticket-print .figma-ticket-modal .close-modal,
+  body.admin-ticket-print .figma-ticket-modal .ticket-modal-actions {
+    display: none !important;
+  }
+
+  body.ticket-pdf-mode .figma-eticket-card {
+    width: 100% !important;
+    max-width: 165mm !important;
+    margin: 0 !important;
+    filter: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.ticket-pdf-mode .ticket-navy-top,
+  body.ticket-pdf-mode .ticket-stub-bottom,
+  body.admin-ticket-print .modal-navy-top,
+  body.admin-ticket-print .modal-stub-bottom {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.ticket-pdf-mode .ticket-card.print-target .qr-code-img {
+    width: 30mm !important;
+    height: 30mm !important;
+  }
+
+  body.ticket-pdf-mode .ticket-card.print-target .btn-qr-modal,
+  body.ticket-pdf-mode .ticket-card.print-target .btn-pdf-export {
+    display: none !important;
   }
 }

@@ -40,19 +40,6 @@
   flex-direction: column;
   gap: 1.15rem;
 
-  .hero-tag {
-    align-self: flex-start;
-    display: inline-block;
-    padding: 0.35rem 0.85rem;
-    background: #ebf5ff;
-    border: 1px solid #dadfe8;
-    color: #1a2c50;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    border-radius: 4px;
-  }
-
   .hero-title {
     font-family: 'Roboto', 'Inter', sans-serif;
     font-size: 2.5rem;
@@ -260,40 +247,49 @@
     }
   }
 
-  .spotlight-score { margin: 4px 0 8px; color: #986400; font-size: 12px; font-weight: 700; }
-  .spotlight-score span { color: #7b8496; font-weight: 400; }
-
   .spotlight-badges {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 6px;
     flex-wrap: wrap;
 
     .tix-mini-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 6px 10px;
-      border-radius: 4px;
+      gap: 4px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
       font-family: 'Roboto', 'Inter', sans-serif;
       font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
+      font-weight: 600;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
-      color: #ffffff;
       line-height: 1;
 
-      &.gold {
-        background: linear-gradient(135deg, #f2c46f 0%, #c6943f 100%);
+      svg {
+        display: block;
+        flex-shrink: 0;
       }
 
-      &.red {
-        background-color: #ec1e2b;
+      &.age {
+        background-color: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #b45309;
       }
 
-      &.navy {
-        background-color: #000e62;
+      &.format {
+        background-color: var(--primary-light, #ebf5ff);
+        border: 1px solid #bfdbfe;
+        color: var(--primary, #1a2c50);
+      }
+
+      &.lang {
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
       }
     }
   }
@@ -765,23 +761,8 @@
           letter-spacing: 0.04em;
         }
 
-        .figma-select {
-          height: 42px;
+        .select-wrapper {
           min-width: 210px;
-          background-color: #f3f3f3;
-          border: 1px solid #dadfe8;
-          border-radius: 6px;
-          padding: 0 2.25rem 0 1rem;
-          font-size: 13px;
-          font-weight: 500;
-          color: #333333;
-          outline: none;
-          cursor: pointer;
-
-          &:focus {
-            border-color: #118eea;
-            background-color: #ffffff;
-          }
         }
       }
 

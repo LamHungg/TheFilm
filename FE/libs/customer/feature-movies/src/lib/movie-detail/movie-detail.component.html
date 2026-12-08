@@ -6,14 +6,14 @@
   <section class="film-hero" [class.trailer-playing]="isTrailerPlaying">
     <img class="hero-backdrop" *ngIf="heroBackdropUrl" [src]="heroBackdropUrl" [alt]="''" (error)="onHeroBackdropError()" />
     <div class="hero-copy">
-      <span class="hero-kicker">♥ Phim đang chiếu</span>
+      <span class="hero-kicker">♥ {{ movieStatusLabel }}</span>
       <h1 class="movie-detail-title">{{ movie.title }}</h1>
       <div class="hero-subtitle">
         <span>{{ movie.originalTitle || movie.title }}</span><span *ngIf="movie.releaseDate">{{ movie.releaseDate | date:'yyyy' }}</span>
         <span>{{ movie.duration }} phút</span>
       </div>
       <div class="hero-ratings">
-        <div class="rating-source-score" *ngIf="movie.score > 0"><b>⭐ {{ movie.score | number:'1.0-1' }}</b><span>/10 · {{ movie.ratingCount | number }} đánh giá MoMo</span></div>
+        <div class="rating-source-score" *ngIf="reviewCount > 0"><b>★ {{ reviewAverage | number:'1.1-1' }}</b><span>/10 · {{ reviewCount | number }} đánh giá THEFILM</span></div>
         <div class="rating-age"><strong>{{ movie.rating }}</strong><span>Độ tuổi</span></div>
       </div>
       <p class="hero-tagline" *ngIf="heroTagline">{{ heroTagline }}</p>
@@ -37,14 +37,41 @@
 
   <section class="showtimes-section" id="showtimes">
     <div class="section-heading"><div><h2>Lịch chiếu {{ movie.title }}</h2><p>Chọn ngày, rạp rồi chọn giờ chiếu phù hợp</p></div>
-      <label class="city-picker location-row"><span class="pin-icon" aria-hidden="true">⌖</span><select class="location-select figma-select" [(ngModel)]="selectedCity" (change)="applyShowtimeFilter()" aria-label="Chọn tỉnh thành"><option value="">Tất cả khu vực</option><option *ngFor="let city of availableCities" [value]="city">{{ city }}</option></select></label>
+      <div class="city-picker location-row" [class.open]="isCityMenuOpen">
+        <button
+          type="button"
+          class="city-picker-trigger"
+          aria-label="Chọn tỉnh thành"
+          aria-haspopup="listbox"
+          [attr.aria-expanded]="isCityMenuOpen"
+          (click)="toggleCityMenu()"
+        >
+          <span class="pin-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>
+          <span class="city-picker-value">{{ selectedCity || 'Tất cả khu vực' }}</span>
+          <span class="city-picker-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+        </button>
+        <ul class="city-picker-menu" role="listbox" aria-label="Danh sách tỉnh thành" *ngIf="isCityMenuOpen">
+          <li role="option" [attr.aria-selected]="selectedCity === ''">
+            <button type="button" class="city-option" [class.active]="selectedCity === ''" (click)="selectCity('')">
+              <span>Tất cả khu vực</span>
+              <span class="check" *ngIf="selectedCity === ''" aria-hidden="true">✓</span>
+            </button>
+          </li>
+          <li *ngFor="let city of availableCities" role="option" [attr.aria-selected]="selectedCity === city">
+            <button type="button" class="city-option" [class.active]="selectedCity === city" (click)="selectCity(city)">
+              <span>{{ city }}</span>
+              <span class="check" *ngIf="selectedCity === city" aria-hidden="true">✓</span>
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
     <div class="date-track date-selection-row"><button *ngFor="let d of availableDates" type="button" class="date-card date-schedule-btn" [class.active]="selectedDate === d.date" (click)="onDateChange(d.date)"><small class="date-num">{{ d.weekday }}</small><strong class="date-day">{{ d.shortDate.split('/')[0] }}</strong></button></div>
     <div class="schedule-layout">
       <div class="cinema-list">
         <article class="cinema-card cinema-schedule-block" *ngFor="let group of cinemaGroups" [class.expanded]="expandedCinemaId === group.cinema.id">
           <button type="button" class="cinema-toggle" [attr.aria-expanded]="expandedCinemaId === group.cinema.id" (click)="toggleCinema(group)">
-            <span class="cinema-mark">▣</span><span class="cinema-summary"><strong>{{ group.cinema.name }}</strong><small>{{ group.cinema.address }}</small></span><span class="showtimes-count">{{ group.rooms.length }} phòng · {{ group.rooms.length ? group.rooms[0].slots.length : 0 }} suất</span><span class="chevron">{{ expandedCinemaId === group.cinema.id ? '⌃' : '⌄' }}</span>
+            <span class="cinema-mark">▣</span><span class="cinema-summary"><strong>{{ group.cinema.name }}</strong><small>{{ group.cinema.address }}</small></span><span class="showtimes-count">{{ group.rooms.length }} phòng · {{ group.rooms.length ? group.rooms[0].slots.length : 0 }} suất</span><span class="chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
           <div class="cinema-expanded room-schedule-list" *ngIf="expandedCinemaId === group.cinema.id">
             <div class="room-schedule-group" *ngFor="let room of group.rooms"><div class="room-head-row"><strong>{{ room.format }} {{ room.roomName }}</strong><span *ngIf="room.minPrice">Từ {{ formatPrice(room.minPrice) }}</span></div>
@@ -59,13 +86,180 @@
   </section>
 
   <section class="reviews-section" id="reviews">
-    <div class="reviews-main">
-      <div class="reviews-heading"><div><h2>Đánh giá từ người xem</h2><p>Đánh giá do khán giả THEFILM gửi</p></div><a *ngIf="movie.ratingSourceUrl" [href]="movie.ratingSourceUrl" target="_blank" rel="noopener noreferrer">Điểm MoMo ↗</a></div>
-      <div class="review-average"><span>★</span><strong>{{ reviewCount ? (reviewAverage | number:'1.1-1') : '—' }}</strong><small>/10 · {{ reviewCount }} đánh giá THEFILM</small></div>
-      <article class="review-card" *ngFor="let review of reviews"><div class="review-user"><span class="avatar">{{ review.displayName.charAt(0) | uppercase }}</span><div><strong>{{ review.displayName }}</strong><small>{{ review.createdAt | date:'d MMM, y' }} <em *ngIf="review.verifiedPurchase">✓ Đã mua vé THEFILM</em></small></div></div><h3>⭐ {{ review.score }}/10 · {{ review.title || 'Đánh giá phim' }}</h3><p>{{ review.content }}</p><div class="review-tags" *ngIf="review.tags.length"><span *ngFor="let tag of review.tags">{{ tag }}</span></div></article>
-      <p class="no-reviews" *ngIf="reviews.length === 0">Chưa có đánh giá THEFILM cho phim này. Hãy là người đầu tiên chia sẻ sau khi xem phim.</p>
-      <p class="external-rating-note" *ngIf="movie.score > 0">Điểm tham khảo MoMo: <strong>★ {{ movie.score | number:'1.1-1' }}/10</strong> · {{ movie.ratingCount | number }} lượt đánh giá. Điểm này được giữ riêng với đánh giá THEFILM.</p>
+    <div class="reviews-header-card">
+      <div class="reviews-heading">
+        <div>
+          <h2>Bình luận &amp; Đánh giá</h2>
+          <p>Cảm nhận thực tế từ khán giả đã mua vé và xem xong suất chiếu tại THEFILM</p>
+        </div>
+      </div>
+
+      <div class="reviews-summary-strip">
+        <div class="review-average">
+          <span class="star-mark" aria-hidden="true">★</span>
+          <strong>{{ reviewCount ? (reviewAverage | number:'1.1-1') : '—' }}</strong>
+          <div class="average-meta">
+            <span>/10 điểm THEFILM</span>
+            <small>{{ reviewCount }} bình luận đã xác thực vé</small>
+          </div>
+        </div>
+      </div>
     </div>
-    <form class="review-form" (ngSubmit)="submitReview()"><span class="eyebrow">CHIA SẺ CẢM NHẬN</span><h2>Viết đánh giá</h2><p>Chỉ tài khoản có vé đã phát hành của phim mới gửi được đánh giá.</p><label>Điểm của bạn <select class="figma-select" [(ngModel)]="reviewScore" name="reviewScore"><option *ngFor="let score of [10,9,8,7,6,5,4,3,2,1]" [ngValue]="score">{{ score }}/10</option></select></label><label>Tiêu đề <input class="figma-input" name="reviewTitle" [(ngModel)]="reviewTitle" maxlength="120" placeholder="Cảm nhận ngắn của bạn" /></label><label>Nội dung <textarea class="figma-input" name="reviewContent" [(ngModel)]="reviewContent" rows="5" maxlength="2000" placeholder="Bạn thích điều gì ở bộ phim?"></textarea></label><p class="form-success" *ngIf="reviewMessage">{{ reviewMessage }}</p><p class="form-error" *ngIf="reviewError">{{ reviewError }}</p><button class="figma-btn-primary" type="submit" [disabled]="isSubmittingReview">{{ isSubmittingReview ? 'Đang gửi…' : 'Gửi đánh giá' }}</button></form>
+
+    <div class="comment-composer-card">
+      <ng-container [ngSwitch]="reviewEligibility">
+        <form *ngSwitchCase="'ELIGIBLE'" class="comment-form" (ngSubmit)="submitReview()">
+          <div class="composer-user-row">
+            <span class="avatar" aria-hidden="true">{{ currentUserInitial }}</span>
+            <div class="composer-user-meta">
+              <strong>{{ currentUserName }}</strong>
+              <small>✓ Đã xem phim<ng-container *ngIf="eligibleTicketInfo"> · {{ eligibleTicketInfo }}</ng-container></small>
+            </div>
+          </div>
+
+          <div class="score-selector-block">
+            <div class="score-selector-head">
+              <span class="score-prompt">Chấm điểm bộ phim</span>
+              <span class="score-live-value">★ {{ reviewScore }}/10 · {{ scoreLabel }}</span>
+            </div>
+            <div class="score-pills-row" role="radiogroup" aria-label="Điểm đánh giá từ 1 đến 10">
+              <button
+                *ngFor="let score of [1,2,3,4,5,6,7,8,9,10]"
+                type="button"
+                class="score-pill-btn"
+                [class.active]="reviewScore === score"
+                [attr.aria-checked]="reviewScore === score"
+                role="radio"
+                (click)="reviewScore = score"
+              >
+                {{ score }}
+              </button>
+            </div>
+          </div>
+
+          <div class="quick-tags-row" aria-label="Thẻ cảm nhận nhanh">
+            <button
+              *ngFor="let tag of quickReviewTags"
+              type="button"
+              class="quick-tag-chip"
+              [class.selected]="selectedReviewTags.includes(tag)"
+              (click)="toggleReviewTag(tag)"
+            >
+              + {{ tag }}
+            </button>
+          </div>
+
+          <input
+            class="comment-title-input"
+            name="reviewTitle"
+            [(ngModel)]="reviewTitle"
+            maxlength="120"
+            placeholder="Tiêu đề ngắn (không bắt buộc)"
+            aria-label="Tiêu đề bình luận"
+          />
+
+          <textarea
+            class="comment-textarea"
+            name="reviewContent"
+            [(ngModel)]="reviewContent"
+            rows="3"
+            maxlength="2000"
+            placeholder="Chia sẻ cảm nhận của bạn sau khi xem phim..."
+            aria-label="Nội dung bình luận"
+          ></textarea>
+
+          <p class="form-success" *ngIf="reviewMessage">{{ reviewMessage }}</p>
+          <p class="form-error" *ngIf="reviewError">{{ reviewError }}</p>
+
+          <div class="composer-footer">
+            <span class="char-counter">{{ reviewContent.length }}/2000 ký tự</span>
+            <button class="figma-btn-primary" type="submit" [disabled]="isSubmittingReview || !reviewContent.trim()">
+              {{ isSubmittingReview ? 'Đang đăng…' : 'Gửi bình luận' }}
+            </button>
+          </div>
+        </form>
+
+        <div *ngSwitchCase="'CHECKING'" class="comment-gate-banner">
+          <div class="gate-copy">
+            <strong>Đang kiểm tra điều kiện bình luận…</strong>
+            <p>Hệ thống đang xác minh vé và lịch sử suất chiếu của bạn.</p>
+          </div>
+        </div>
+
+        <div *ngSwitchCase="'UNAUTHENTICATED'" class="comment-gate-banner">
+          <div class="gate-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <div class="gate-copy">
+            <strong>Đăng nhập để tham gia bình luận</strong>
+            <p>Chỉ tài khoản đã mua vé và hoàn tất suất chiếu của phim mới có thể viết bình luận.</p>
+          </div>
+          <a class="figma-btn-primary gate-cta" [routerLink]="['/auth']" [queryParams]="{ returnUrl: currentReturnUrl }">Đăng nhập</a>
+        </div>
+
+        <div *ngSwitchCase="'SHOWTIME_NOT_ENDED'" class="comment-gate-banner gate-pending">
+          <div class="gate-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="gate-copy">
+            <strong>Suất chiếu của bạn chưa kết thúc</strong>
+            <p>Bạn đã mua vé phim này. Khung bình luận sẽ tự động mở sau khi suất chiếu kết thúc<ng-container *ngIf="nextReviewAvailableAt"> (dự kiến lúc {{ nextReviewAvailableAt | date:'HH:mm, dd/MM/yyyy' }})</ng-container>.</p>
+          </div>
+          <a class="figma-btn-secondary gate-cta" routerLink="/my-tickets">Xem vé của tôi</a>
+        </div>
+
+        <div *ngSwitchCase="'ALREADY_REVIEWED'" class="comment-gate-banner gate-done">
+          <div class="gate-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <div class="gate-copy">
+            <strong>Bạn đã gửi bình luận cho phim này</strong>
+            <p *ngIf="reviewMessage">{{ reviewMessage }}</p>
+            <p *ngIf="!reviewMessage">Mỗi tài khoản đã mua vé có thể chia sẻ một đánh giá chính thức cho mỗi bộ phim.</p>
+          </div>
+        </div>
+
+        <div *ngSwitchDefault class="comment-gate-banner">
+          <div class="gate-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
+          </div>
+          <div class="gate-copy">
+            <strong>Bình luận dành riêng cho khán giả đã xem phim</strong>
+            <p>Hãy mua vé và xem xong suất chiếu tại THEFILM để mở khóa khung bình luận và chấm điểm.</p>
+          </div>
+          <a class="figma-btn-secondary gate-cta" href="#showtimes">Chọn suất chiếu</a>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="comment-feed">
+      <div class="comment-feed-head" *ngIf="reviews.length > 0">
+        <h3>Tất cả bình luận ({{ reviews.length }})</h3>
+      </div>
+
+      <article class="comment-item" *ngFor="let review of reviews">
+        <span class="avatar" aria-hidden="true">{{ review.displayName.charAt(0) | uppercase }}</span>
+        <div class="comment-body">
+          <div class="comment-item-top">
+            <div class="comment-author-meta">
+              <strong>{{ review.displayName }}</strong>
+              <span class="verified-badge" *ngIf="review.verifiedPurchase">✓ Đã mua vé &amp; xem phim</span>
+              <time>{{ review.createdAt | date:'dd/MM/yyyy · HH:mm' }}</time>
+            </div>
+            <span class="comment-score-badge">★ {{ review.score }}/10</span>
+          </div>
+          <h4 *ngIf="review.title">{{ review.title }}</h4>
+          <p>{{ review.content }}</p>
+          <div class="review-tags" *ngIf="review.tags.length">
+            <span *ngFor="let tag of review.tags">{{ tag }}</span>
+          </div>
+        </div>
+      </article>
+
+      <div class="no-reviews" *ngIf="reviews.length === 0">
+        <strong>Chưa có bình luận nào cho phim này</strong>
+        <p>Các bình luận từ khán giả đã mua vé và hoàn tất suất chiếu sẽ hiển thị tại đây.</p>
+      </div>
+    </div>
   </section>
 </main>

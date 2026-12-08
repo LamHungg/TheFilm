@@ -18,9 +18,20 @@ export class AuthComponent implements OnDestroy {
   errorMessage = '';
   infoMessage = '';
   isVerificationMode = false;
+  isForgotPasswordMode = false;
   verificationEmail = '';
   verificationCode = '';
   isUnverifiedOidcSession = false;
+
+  // Forgot password model
+  resetEmail = '';
+  resetCode = '';
+  resetNewPassword = '';
+  resetConfirmPassword = '';
+  showResetPassword = false;
+  resetStep: 'EMAIL' | 'CODE' | 'PASSWORD' = 'EMAIL';
+  resetResendCooldown = 0;
+  verifyResendCooldown = 0;
 
   // Login form model
   loginEmail = '';
@@ -48,6 +59,8 @@ export class AuthComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
   private redirectTimeout: ReturnType<typeof setTimeout> | null = null;
+  private resetCooldownInterval: ReturnType<typeof setInterval> | null = null;
+  private verifyCooldownInterval: ReturnType<typeof setInterval> | null = null;
 
   get usesOidc(): boolean {
     return this.authService.isOidcConfigured();
@@ -61,14 +74,45 @@ export class AuthComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.clearRedirectTimeout();
+    this.clearResetCooldown();
+    this.clearVerifyCooldown();
   }
 
   setMode(isLoginMode: boolean): void {
     if (this.isLoading) return;
     this.isLoginMode = isLoginMode;
     this.isVerificationMode = false;
+    this.isForgotPasswordMode = false;
     this.errorMessage = '';
     this.infoMessage = '';
+  }
+
+  openForgotPassword(): void {
+    if (this.isLoading) return;
+    this.isForgotPasswordMode = true;
+    this.isVerificationMode = false;
+    this.resetStep = 'EMAIL';
+    this.resetCode = '';
+    this.resetNewPassword = '';
+    this.resetConfirmPassword = '';
+    this.showResetPassword = false;
+    if (!this.resetEmail && this.loginEmail?.includes('@')) {
+      this.resetEmail = this.loginEmail.trim();
+    }
+    this.errorMessage = '';
+    this.infoMessage = '';
+  }
+
+  closeForgotPassword(): void {
+    if (this.isLoading) return;
+    this.isForgotPasswordMode = false;
+    this.isLoginMode = true;
+    this.errorMessage = '';
+    this.infoMessage = '';
+  }
+
+  toggleResetPasswordVisibility(): void {
+    this.showResetPassword = !this.showResetPassword;
   }
 
   startOidcFlow(): void {
@@ -214,7 +258,7 @@ export class AuthComponent implements OnDestroy {
   }
 
   resendVerificationCode(): void {
-    if (this.isLoading || !this.verificationEmail) return;
+    if (this.isLoading || !this.verificationEmail || this.verifyResendCooldown > 0) return;
     this.isLoading = true;
     this.loadingMessage = 'Đang gửi lại mã xác minh…';
     this.authService.resendEmailVerification(this.verificationEmail).subscribe({
@@ -223,12 +267,136 @@ export class AuthComponent implements OnDestroy {
         this.loadingMessage = '';
         this.infoMessage = message;
         this.errorMessage = '';
+        this.startVerifyCooldown();
         this.cdr.markForCheck();
       },
       error: (err) => {
         this.isLoading = false;
         this.loadingMessage = '';
         this.errorMessage = err?.error?.error?.message || err?.error?.message || 'Không thể gửi mã. Vui lòng thử lại.';
+        if (err?.status === 429) this.startVerifyCooldown();
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  submitPasswordResetRequest(): void {
+    if (this.isLoading) return;
+    if (this.resetStep === 'CODE' && this.resetResendCooldown > 0) return;
+    this.errorMessage = '';
+    this.infoMessage = '';
+    const email = this.resetEmail?.trim();
+    if (!email || !email.includes('@')) {
+      this.errorMessage = 'Vui lòng nhập địa chỉ email hợp lệ.';
+      return;
+    }
+
+    this.isLoading = true;
+    this.loadingMessage = 'Đang gửi mã xác minh đặt lại mật khẩu…';
+    this.authService.requestPasswordReset(email).subscribe({
+      next: (message) => {
+        this.isLoading = false;
+        this.loadingMessage = '';
+        this.resetStep = 'CODE';
+        this.infoMessage = message || 'Mã xác minh đặt lại mật khẩu đã được gửi qua email.';
+        this.startResetCooldown();
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoading = false;
+        this.loadingMessage = '';
+        this.errorMessage = err?.error?.error?.message || err?.error?.message || 'Không thể gửi mã đặt lại mật khẩu. Vui lòng thử lại.';
+        if (err?.status === 429) {
+          this.resetStep = 'CODE';
+          this.startResetCooldown();
+        }
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  submitPasswordResetCodeVerify(): void {
+    if (this.isLoading) return;
+    this.errorMessage = '';
+    this.infoMessage = '';
+    const email = this.resetEmail?.trim();
+    const code = this.resetCode?.trim();
+
+    if (!email || !email.includes('@')) {
+      this.errorMessage = 'Vui lòng nhập địa chỉ email hợp lệ.';
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      this.errorMessage = 'Vui lòng nhập mã xác minh gồm đúng 6 chữ số.';
+      return;
+    }
+
+    this.isLoading = true;
+    this.loadingMessage = 'Đang kiểm tra mã xác minh…';
+    this.authService.verifyPasswordResetCode(email, code).subscribe({
+      next: (message) => {
+        this.isLoading = false;
+        this.loadingMessage = '';
+        this.resetStep = 'PASSWORD';
+        this.infoMessage = message || 'Mã xác minh hợp lệ. Vui lòng nhập mật khẩu mới.';
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoading = false;
+        this.loadingMessage = '';
+        this.errorMessage = err?.error?.error?.message || err?.error?.message || 'Mã xác minh không hợp lệ hoặc đã hết hạn.';
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  submitPasswordResetConfirm(): void {
+    if (this.isLoading) return;
+    this.errorMessage = '';
+    this.infoMessage = '';
+    const email = this.resetEmail?.trim();
+    const code = this.resetCode?.trim();
+    const newPassword = this.resetNewPassword;
+    const confirmPassword = this.resetConfirmPassword;
+
+    if (!email || !email.includes('@')) {
+      this.errorMessage = 'Vui lòng nhập địa chỉ email hợp lệ.';
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      this.errorMessage = 'Vui lòng nhập mã xác minh gồm đúng 6 chữ số.';
+      return;
+    }
+    if (!newPassword || newPassword.length < 6) {
+      this.errorMessage = 'Mật khẩu mới phải có tối thiểu 6 ký tự.';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      this.errorMessage = 'Mật khẩu xác nhận không khớp.';
+      return;
+    }
+
+    this.isLoading = true;
+    this.loadingMessage = 'Đang đặt lại mật khẩu…';
+    this.authService.confirmPasswordReset({ email, code, newPassword }).subscribe({
+      next: (message) => {
+        this.isLoading = false;
+        this.loadingMessage = '';
+        this.isForgotPasswordMode = false;
+        this.isLoginMode = true;
+        this.resetStep = 'EMAIL';
+        this.resetCode = '';
+        this.resetNewPassword = '';
+        this.resetConfirmPassword = '';
+        this.loginEmail = email;
+        this.loginPassword = '';
+        this.infoMessage = message || 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.';
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoading = false;
+        this.loadingMessage = '';
+        this.errorMessage = err?.error?.error?.message || err?.error?.message || 'Mã xác minh không hợp lệ hoặc đã hết hạn.';
         this.cdr.markForCheck();
       },
     });
@@ -281,5 +449,47 @@ export class AuthComponent implements OnDestroy {
       clearTimeout(this.redirectTimeout);
       this.redirectTimeout = null;
     }
+  }
+
+  private startResetCooldown(seconds = 60): void {
+    this.clearResetCooldown();
+    this.resetResendCooldown = seconds;
+    this.resetCooldownInterval = setInterval(() => {
+      if (this.resetResendCooldown <= 1) {
+        this.clearResetCooldown();
+      } else {
+        this.resetResendCooldown -= 1;
+      }
+      this.cdr.markForCheck();
+    }, 1000);
+  }
+
+  private clearResetCooldown(): void {
+    if (this.resetCooldownInterval !== null) {
+      clearInterval(this.resetCooldownInterval);
+      this.resetCooldownInterval = null;
+    }
+    this.resetResendCooldown = 0;
+  }
+
+  private startVerifyCooldown(seconds = 60): void {
+    this.clearVerifyCooldown();
+    this.verifyResendCooldown = seconds;
+    this.verifyCooldownInterval = setInterval(() => {
+      if (this.verifyResendCooldown <= 1) {
+        this.clearVerifyCooldown();
+      } else {
+        this.verifyResendCooldown -= 1;
+      }
+      this.cdr.markForCheck();
+    }, 1000);
+  }
+
+  private clearVerifyCooldown(): void {
+    if (this.verifyCooldownInterval !== null) {
+      clearInterval(this.verifyCooldownInterval);
+      this.verifyCooldownInterval = null;
+    }
+    this.verifyResendCooldown = 0;
   }
 }

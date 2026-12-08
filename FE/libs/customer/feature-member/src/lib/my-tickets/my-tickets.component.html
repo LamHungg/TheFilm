@@ -93,7 +93,7 @@
 
       <!-- Clean Figma Hairline Ticket Feed -->
       <div class="ticket-list" *ngIf="!isLoading && displayedOrders.length > 0">
-        <article class="ticket-card" *ngFor="let order of displayedOrders">
+        <article class="ticket-card" *ngFor="let order of displayedOrders" [class.print-target]="printTargetOrderCode === order.orderCode">
           <!-- Left Visuals: Movie Poster + Crisp QR Thumbnail -->
           <div class="card-media">
             <div class="poster-box" *ngIf="getPosterUrl(order); else posterFallback">
@@ -140,6 +140,7 @@
               {{ getStatusLabel(order) }}
             </span>
             <button type="button" class="btn-qr-modal" (click)="openQrModal(order)">Xem vé &amp; QR</button>
+            <button type="button" class="btn-pdf-export" (click)="exportTicketPdf(order)">Xuất PDF</button>
           </div>
         </article>
       </div>

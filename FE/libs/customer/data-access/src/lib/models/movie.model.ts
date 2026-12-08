@@ -11,7 +11,7 @@ export interface Movie {
   ratingDesc: string;
   duration: number; // in minutes
   releaseDate: string;
-  status: 'NOW_SHOWING' | 'COMING_SOON';
+  status: 'NOW_SHOWING' | 'COMING_SOON' | 'NOT_SCHEDULED' | 'PAST_SHOWING';
   genres: string[];
   formats: ('2D' | '3D' | 'IMAX' | '4DX')[];
   languages: string[];

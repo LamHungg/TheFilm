@@ -17,6 +17,7 @@ export interface ApiVoucher {
   campaignName: string;
   discountType: string;
   discountValue: number;
+  minimumOrderAmount: number | null;
   maxDiscount: number | null;
   validFrom: string | null;
   validTo: string | null;
@@ -290,6 +291,12 @@ export class BookingService {
       .pipe(map(({ data }) => this.fromApiOrder(data)));
   }
 
+  downloadOrderPdf(orderCode: string): Observable<Blob> {
+    return this.http.get(`${this.bookingApi}/orders/${encodeURIComponent(orderCode)}/pdf`, {
+      responseType: 'blob',
+    });
+  }
+
   simulateWebhookPayment(orderCode: string): Observable<any> {
     return this.http.post<any>(`/api/v1/public/payments/webhook/simulate?orderCode=${encodeURIComponent(orderCode)}`, {});
   }
@@ -363,23 +370,36 @@ export class BookingService {
       : '';
 
     const ticketSeats: Seat[] =
-      existing?.seats?.length
-        ? existing.seats
-        : this.selectedSeats().length
-          ? [...this.selectedSeats()]
-          : tickets.map((t, idx) => ({
-              id: `tkt-${idx}-${t.ticketNumber}`,
-              row: (t.seatLabel || '').slice(0, 1),
-              col: Number((t.seatLabel || '').match(/\d+/)?.[0] ?? 0),
-              code: t.seatLabel || t.ticketNumber,
-              type: 'STANDARD',
-              status: 'BOOKED',
-              price: Number(data.lines?.[idx]?.unitPrice ?? 0),
-            }));
+      tickets.length > 0
+        ? tickets.map((t, idx) => ({
+            id: `tkt-${idx}-${t.ticketNumber}`,
+            row: (t.seatLabel || '').slice(0, 1),
+            col: Number((t.seatLabel || '').match(/\d+/)?.[0] ?? 0),
+            code: t.seatLabel || t.ticketNumber,
+            type: 'STANDARD',
+            status: 'BOOKED',
+            price: Number(data.lines?.[idx]?.unitPrice ?? 0),
+          }))
+        : existing?.seats?.length
+          ? existing.seats
+          : [...this.selectedSeats()];
 
-    const fnbLineTotal = (data.lines ?? [])
+    const apiCombos: FnbCombo[] = (data.lines ?? [])
       .filter((line) => !line.seatType)
-      .reduce((sum, line) => sum + Number(line.unitPrice ?? 0), 0);
+      .map((line, idx) => ({
+        id: `fnb-${idx}-${line.item}`,
+        name: line.item,
+        description: '',
+        price: Number(line.unitPrice ?? 0),
+        quantity: Number((line as { quantity?: number }).quantity ?? 1),
+        imageUrl: '',
+        category: 'COMBO' as const,
+      }));
+
+    const fnbLineTotal = apiCombos.reduce(
+      (sum, combo) => sum + combo.price * combo.quantity,
+      0
+    );
 
     const qrPayload =
       firstTicket?.qrData ||
@@ -390,25 +410,35 @@ export class BookingService {
       ? `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(qrPayload)}`
       : '';
 
+    const resolvedShowDate = derivedDate || existing?.showDate || showtime?.date || '';
+    const resolvedShowTime =
+      derivedTime
+        ? existing?.showDate === resolvedShowDate && existing?.showTime?.startsWith(derivedTime)
+          ? existing.showTime
+          : derivedTime
+        : existing?.showTime || (showtime ? `${showtime.startTime} - ${showtime.endTime}` : '');
+
     const order: Order = {
       id: data.orderCode,
       orderCode: data.orderCode,
       bookingCode: data.orderCode,
       qrCodeUrl,
-      movieTitle: existing?.movieTitle || firstTicket?.filmTitle || movie?.title || 'Phim rạp THEFILM',
+      movieTitle: firstTicket?.filmTitle || existing?.movieTitle || movie?.title || 'Phim rạp THEFILM',
       movieRating: existing?.movieRating || movie?.rating || 'T13',
-      cinemaName: existing?.cinemaName || firstTicket?.cinemaName || cinema?.name || 'THEFILM Cinema',
+      cinemaName: firstTicket?.cinemaName || existing?.cinemaName || cinema?.name || 'THEFILM Cinema',
       cinemaAddress: existing?.cinemaAddress || cinema?.address || '',
-      roomName: existing?.roomName || firstTicket?.roomName || showtime?.roomName || 'Phòng chiếu',
-      format: existing?.format || showtime?.format || '2D',
-      showDate: existing?.showDate || showtime?.date || derivedDate,
-      showTime:
-        existing?.showTime ||
-        (showtime ? `${showtime.startTime} - ${showtime.endTime}` : derivedTime),
+      roomName: firstTicket?.roomName || existing?.roomName || showtime?.roomName || 'Phòng chiếu',
+      format:
+        data.lines?.find((line) => Boolean(line.screeningType))?.screeningType ||
+        existing?.format ||
+        showtime?.format ||
+        '2D',
+      showDate: resolvedShowDate,
+      showTime: resolvedShowTime,
       seats: ticketSeats,
-      combos: existing?.combos?.length ? existing.combos : [...this.selectedCombos()],
+      combos: apiCombos.length > 0 ? apiCombos : existing?.combos?.length ? existing.combos : [...this.selectedCombos()],
       ticketTotal: Number(data.subtotal),
-      fnbTotal: existing?.fnbTotal ?? (this.selectedCombos().length ? this.fnbTotal() : fnbLineTotal),
+      fnbTotal: apiCombos.length > 0 ? fnbLineTotal : (existing?.fnbTotal ?? (this.selectedCombos().length ? this.fnbTotal() : fnbLineTotal)),
       discountTotal: Number(data.discount),
       finalTotal: Number(data.total),
       vatRate: 0.08,

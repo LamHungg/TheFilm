@@ -1,0 +1,23 @@
+<div class="date-time-picker" [class.time-only]="mode === 'time'" [class.compact]="compact" [class.disabled]="disabled" (focusout)="markTouched()">
+  @if (mode === 'date-time') {
+    <input
+      class="date-part"
+      type="date"
+      [value]="dateValue"
+      [disabled]="disabled"
+      [attr.aria-label]="dateAriaLabel"
+      (input)="updateDate($any($event.target).value)"
+    />
+  }
+
+  <div class="time-control">
+    <input
+      type="time"
+      lang="en-US"
+      [value]="timeValue"
+      [disabled]="disabled"
+      aria-label="Giờ (AM/PM)"
+      (input)="updateTime($any($event.target).value)"
+    />
+  </div>
+</div>

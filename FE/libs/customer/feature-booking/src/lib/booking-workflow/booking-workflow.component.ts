@@ -1,10 +1,10 @@
-import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { BadgeComponent } from '@the-film/shared/ui';
 import { formatVND, formatCountdown } from '@the-film/shared/util';
-import { catchError, finalize, forkJoin, of, switchMap } from 'rxjs';
+import { TimeoutError, catchError, finalize, forkJoin, of, switchMap, timeout } from 'rxjs';
 import {
   AuthService,
   Movie,
@@ -20,6 +20,7 @@ import {
   CreateOrderPayload,
   Ticket,
   ApiVoucher,
+  UserProfile,
 } from '@the-film/customer/data-access';
 
 @Component({
@@ -40,6 +41,8 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   seatRows: string[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J'];
 
   fnbItems: FnbCombo[] = [];
+  fnbLoading = false;
+  fnbLoadError = false;
 
   buyer: BuyerInfo = {
     fullName: '',
@@ -50,8 +53,10 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     taxCode: '',
     companyAddress: '',
   };
+  buyerValidationAttempted = false;
 
   voucherInput = '';
+  voucherMenuOpen = false;
   availableVouchers: ApiVoucher[] = [];
   vouchersLoading = false;
   voucherLoadError = false;
@@ -72,6 +77,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   private seatPollTimer: ReturnType<typeof setInterval> | null = null;
   private seatRequestVersion = 0;
   private seatLoadInFlight = false;
+  private fnbRequestVersion = 0;
   pendingOrder: Order | null = null;
   showQrPaymentModal = false;
   isConfirmingPayment = false;
@@ -79,6 +85,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
   private holdTimer: ReturnType<typeof setInterval> | null = null;
   private paymentPollTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly clearTicketPrintMode = (): void => document.body.classList.remove('ticket-pdf-mode');
 
   readonly bankName = 'MBBank - Ngân hàng TMCP Quân Đội';
   readonly bankCode = 'MB';
@@ -92,14 +99,29 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     private cinemaService: CinemaService,
     private bookingService: BookingService,
     private authService: AuthService
-  ) {}
+  ) {
+    effect(() => {
+      const user = this.authService.currentUser();
+      if (user) {
+        this.prefillBuyerFromProfile(user);
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
 
   ngOnInit(): void {
     const user = this.authService.currentUser();
     if (user) {
-      if (!this.buyer.fullName && user.displayName) this.buyer.fullName = user.displayName;
-      if (!this.buyer.email && user.email) this.buyer.email = user.email;
-      if (!this.buyer.phone && user.phone) this.buyer.phone = user.phone;
+      this.prefillBuyerFromProfile(user);
+    }
+    if (this.authService.isAuthenticated()) {
+      this.authService.getProfile().subscribe({
+        next: (profile) => {
+          this.prefillBuyerFromProfile(profile);
+          this.changeDetector.markForCheck();
+        },
+        error: () => undefined,
+      });
     }
 
     this.route.paramMap.subscribe((params) => {
@@ -109,15 +131,19 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
 
     this.loadAvailableVouchers();
 
-    this.cinemaService.getFnbs().subscribe((fnbs) => {
-      this.fnbItems = fnbs;
-      this.changeDetector.markForCheck();
-    });
+  }
+
+  private prefillBuyerFromProfile(profile: Partial<UserProfile>): void {
+    if (!this.buyer.fullName && profile.displayName) this.buyer.fullName = profile.displayName;
+    if (!this.buyer.email && profile.email) this.buyer.email = profile.email;
+    if (!this.buyer.phone && profile.phone) this.buyer.phone = profile.phone;
   }
 
   ngOnDestroy(): void {
     this.stopHoldCountdown();
     this.stopPaymentPolling();
+    window.removeEventListener('afterprint', this.clearTicketPrintMode);
+    this.clearTicketPrintMode();
     if (this.seatPollTimer) clearInterval(this.seatPollTimer);
     if (this.step < 4) this.bookingService.stopHoldTimer();
   }
@@ -133,6 +159,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
         return;
       }
       this.showtime = st;
+      this.loadFnbs(st.cinemaId);
       this.showTimePicker = false;
       this.showPaymentModal = false;
       this.showExitConfirm = false;
@@ -197,6 +224,30 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     return this.bookingService.voucherMessage();
   }
 
+  get selectedVoucher(): ApiVoucher | null {
+    return this.availableVouchers.find((voucher) => voucher.voucherCode === this.voucherInput) ?? null;
+  }
+
+  toggleVoucherMenu(): void {
+    if (this.discountAmount > 0 || this.isApplyingVoucher || this.vouchersLoading || !this.availableVouchers.length) return;
+    this.voucherMenuOpen = !this.voucherMenuOpen;
+  }
+
+  chooseVoucher(voucher: ApiVoucher): void {
+    this.voucherInput = voucher.voucherCode;
+    this.voucherMenuOpen = false;
+  }
+
+  @HostListener('document:click')
+  closeVoucherMenu(): void {
+    this.voucherMenuOpen = false;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeVoucherMenu(): void {
+    this.voucherMenuOpen = false;
+  }
+
   get holdSeconds(): number {
     return this.holdSecondsRemaining;
   }
@@ -205,9 +256,48 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     return formatCountdown(this.holdSeconds);
   }
 
+  buyerFieldError(field: 'fullName' | 'phone' | 'email' | 'companyName' | 'taxCode' | 'companyAddress'): string {
+    if (!this.buyerValidationAttempted) return '';
+    const value = this.buyer[field]?.trim() ?? '';
+    if (field === 'fullName' && !value) return 'Vui lòng nhập họ và tên.';
+    if (field === 'phone' && !value) return 'Vui lòng nhập số điện thoại.';
+    if (field === 'email') {
+      if (!value) return 'Vui lòng nhập email nhận vé.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'Email chưa đúng định dạng.';
+    }
+    if (this.buyer.needInvoice && field === 'companyName' && !value) return 'Vui lòng nhập tên công ty.';
+    if (this.buyer.needInvoice && field === 'taxCode' && !value) return 'Vui lòng nhập mã số thuế.';
+    if (this.buyer.needInvoice && field === 'companyAddress' && !value) return 'Vui lòng nhập địa chỉ công ty.';
+    return '';
+  }
+
+  private focusFirstInvalidBuyerField(): void {
+    setTimeout(() => {
+      const field = document.querySelector<HTMLInputElement>('.buyer-form .field-invalid');
+      field?.focus();
+      field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
   getSeatsByRow(row: string): Seat[] {
     return this.availableSeats.filter((s) => s.row === row)
       .sort((a, b) => a.col - b.col);
+  }
+
+  get seatGridTemplate(): string {
+    const maxSeats = Math.max(1, ...this.seatRows.map((row) => this.getSeatsByRow(row).length));
+    const leftColumns = Math.ceil(maxSeats / 2);
+    const rightColumns = Math.floor(maxSeats / 2);
+    return `repeat(${leftColumns}, 44px) 22px repeat(${rightColumns}, 44px)`;
+  }
+
+  seatGridColumn(row: string, seatIndex: number): number {
+    const maxSeats = Math.max(1, ...this.seatRows.map((name) => this.getSeatsByRow(name).length));
+    const leftColumns = Math.ceil(maxSeats / 2);
+    const leftSeatsInRow = Math.ceil(this.getSeatsByRow(row).length / 2);
+    return seatIndex < leftSeatsInRow
+      ? leftColumns - leftSeatsInRow + seatIndex + 1
+      : leftColumns + 2 + seatIndex - leftSeatsInRow;
   }
 
   isSeatSelected(seat: Seat): boolean {
@@ -287,7 +377,34 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   }
 
   updateFnb(item: FnbCombo, delta: number): void {
+    if (delta > 0 && item.availableQuantity != null && this.getFnbQty(item) >= item.availableQuantity) return;
     this.bookingService.updateComboQuantity(item, delta);
+  }
+
+  reloadFnbs(): void {
+    if (this.showtime) this.loadFnbs(this.showtime.cinemaId);
+  }
+
+  private loadFnbs(cinemaId: string): void {
+    const requestVersion = ++this.fnbRequestVersion;
+    this.fnbLoading = true;
+    this.fnbLoadError = false;
+    this.fnbItems = [];
+    this.cinemaService.getFnbs(cinemaId).pipe(finalize(() => {
+      if (requestVersion !== this.fnbRequestVersion) return;
+      this.fnbLoading = false;
+      this.changeDetector.markForCheck();
+    })).subscribe({
+      next: (products) => {
+        if (requestVersion !== this.fnbRequestVersion) return;
+        this.fnbItems = products;
+      },
+      error: () => {
+        if (requestVersion !== this.fnbRequestVersion) return;
+        this.fnbLoadError = true;
+        this.fnbItems = [];
+      },
+    });
   }
 
   applyVoucher(): void {
@@ -302,6 +419,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   }
 
   removeVoucher(): void {
+    this.voucherMenuOpen = false;
     this.voucherInput = '';
     this.bookingService.clearVoucher();
   }
@@ -326,14 +444,36 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     if (!this.vouchersLoading) this.loadAvailableVouchers();
   }
 
-  voucherOptionLabel(voucher: ApiVoucher): string {
+  voucherDiscountLabel(voucher: ApiVoucher): string {
     const amount = voucher.discountType === 'PERCENT'
       ? `${voucher.discountValue}%`
       : `${new Intl.NumberFormat('vi-VN').format(voucher.discountValue)} ₫`;
     const cap = voucher.discountType === 'PERCENT' && voucher.maxDiscount != null
-      ? `, tối đa ${new Intl.NumberFormat('vi-VN').format(voucher.maxDiscount)} ₫`
+      ? ` · tối đa ${new Intl.NumberFormat('vi-VN').format(voucher.maxDiscount)} ₫`
       : '';
-    return `${voucher.voucherCode} · ${voucher.campaignName} · giảm ${amount}${cap}`;
+    return `Giảm ${amount}${cap}`;
+  }
+
+  voucherValidityLabel(voucher: ApiVoucher): string {
+    const formatDate = (value: string | null): string => {
+      if (!value) return '';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime())
+        ? ''
+        : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+    };
+    const from = formatDate(voucher.validFrom);
+    const to = formatDate(voucher.validTo);
+    if (from && to) return `Hiệu lực ${from} – ${to}`;
+    if (to) return `Hạn dùng ${to}`;
+    if (from) return `Có hiệu lực từ ${from}`;
+    return 'Không giới hạn ngày kết thúc';
+  }
+
+  voucherMinimumLabel(voucher: ApiVoucher): string {
+    if (voucher.minimumOrderAmount == null || voucher.minimumOrderAmount <= 0) return 'Không yêu cầu giá trị đơn tối thiểu';
+    const amount = new Intl.NumberFormat('vi-VN').format(voucher.minimumOrderAmount);
+    return `Áp dụng cho đơn từ ${amount} ₫`;
   }
 
   nextStep(): void {
@@ -347,6 +487,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
       return;
     }
     this.step++;
+    this.refreshFnbsForStep(this.step);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -357,8 +498,13 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     }
     if (this.step > 1) {
       this.step--;
+      this.refreshFnbsForStep(this.step);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }
+
+  private refreshFnbsForStep(step: number): void {
+    if (step === 2 && this.showtime) this.loadFnbs(this.showtime.cinemaId);
   }
 
   get vietQrUrl(): string {
@@ -391,10 +537,13 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   }
 
   proceedToPayment(): void {
-    if (!this.buyer.fullName.trim() || !this.buyer.phone.trim() || !this.buyer.email.trim()
-      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.buyer.email.trim())
-      || (this.buyer.needInvoice && (!this.buyer.companyName?.trim() || !this.buyer.taxCode?.trim() || !this.buyer.companyAddress?.trim()))) {
-      this.paymentMessage = 'Vui lòng kiểm tra họ tên, số điện thoại, email và thông tin hóa đơn.';
+    this.buyerValidationAttempted = true;
+    const buyerFields: Array<'fullName' | 'phone' | 'email' | 'companyName' | 'taxCode' | 'companyAddress'> = [
+      'fullName', 'phone', 'email', 'companyName', 'taxCode', 'companyAddress',
+    ];
+    if (buyerFields.some((field) => this.buyerFieldError(field))) {
+      this.paymentMessage = '';
+      this.focusFirstInvalidBuyerField();
       return;
     }
     if (!this.holdExpiresAt || this.holdSecondsRemaining <= 0) {
@@ -410,11 +559,13 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     }
     this.bookingService.updateBuyerInfo(this.buyer);
     this.isProcessingPayment = true;
+    const holdSession = this.bookingService.holdSession;
+    const seatIds = this.selectedSeats.map((seat) => Number(seat.showSeatId)).filter(Number.isFinite);
     const payload: CreateOrderPayload = {
       screeningId,
-      ...this.bookingService.holdSession,
-      showSeatIds: this.selectedSeats.map((seat) => Number(seat.showSeatId)).filter(Number.isFinite),
-      idempotencyKey: `booking-${this.showtime?.id}-${this.selectedSeats.map((seat) => seat.showSeatId).join('-')}-${Date.now()}`,
+      ...holdSession,
+      showSeatIds: seatIds,
+      idempotencyKey: `booking-${holdSession.salesOrderId}-${[...seatIds].sort((a, b) => a - b).join('-')}`,
       voucherCode: this.bookingService.voucherCode() || undefined,
       guestName: this.buyer.fullName.trim(),
       guestEmail: this.buyer.email.trim(),
@@ -422,7 +573,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
       fnbItems: this.selectedCombos.map((combo) => ({
         productId: Number(combo.id.match(/\d+/)?.[0]),
         productName: combo.name,
-        productCode: combo.id,
+        productCode: combo.productCode ?? combo.id,
         quantity: combo.quantity,
         unitPrice: combo.price,
       })).filter((item) => Number.isFinite(item.productId)),
@@ -431,6 +582,7 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     const orderReq$ = this.pendingOrder ? of(this.pendingOrder) : this.bookingService.createOrder(payload);
 
     orderReq$.pipe(
+      timeout({ first: 45_000 }),
       finalize(() => {
         this.isProcessingPayment = false;
         this.changeDetector.markForCheck();
@@ -443,10 +595,11 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
         this.changeDetector.markForCheck();
       },
       error: (err) => {
-        this.paymentMessage =
-          err?.error?.error?.message ||
-          err?.error?.message ||
-          'Không thể khởi tạo đơn hàng. Vui lòng kiểm tra kết nối và thử lại.';
+        this.paymentMessage = err instanceof TimeoutError
+          ? 'Máy chủ chưa phản hồi sau 45 giây. Đơn có thể đang được xử lý; bạn có thể thử lại an toàn.'
+          : err?.error?.error?.message ||
+            err?.error?.message ||
+            'Không thể khởi tạo đơn hàng. Vui lòng kiểm tra kết nối và thử lại.';
       }
     });
   }
@@ -543,6 +696,26 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
   }
 
   paymentMessage = '';
+
+  exportTicketPdf(): void {
+    if (!this.confirmedOrder || this.step !== 4) return;
+    const orderCode = this.confirmedOrder.orderCode;
+    this.bookingService.downloadOrderPdf(orderCode).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `ve-${orderCode}.pdf`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => {
+        document.body.classList.add('ticket-pdf-mode');
+        window.addEventListener('afterprint', this.clearTicketPrintMode, { once: true });
+        window.requestAnimationFrame(() => window.print());
+      },
+    });
+  }
 
   get tickets(): Ticket[] {
     return this.confirmedOrder?.tickets?.length ? this.confirmedOrder.tickets : [];
@@ -694,11 +867,6 @@ export class BookingWorkflowComponent implements OnInit, OnDestroy {
     } else {
       this.router.navigate(['/movies']);
     }
-  }
-
-  isAisleGap(rowName: string, index: number): boolean {
-    const rowSeats = this.getSeatsByRow(rowName);
-    return rowSeats.length >= 6 && index === Math.ceil(rowSeats.length / 2);
   }
 
   formatMoney(amount: number): string {

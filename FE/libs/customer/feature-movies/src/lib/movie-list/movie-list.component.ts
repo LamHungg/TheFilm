@@ -2,13 +2,13 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { MovieCardComponent } from '@the-film/shared/ui';
+import { MovieCardComponent, SelectComponent, SelectOption } from '@the-film/shared/ui';
 import { Movie, Cinema, Showtime, CinemaService } from '@the-film/customer/data-access';
 
 @Component({
   selector: 'thefilm-movie-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, MovieCardComponent],
+  imports: [CommonModule, RouterModule, FormsModule, MovieCardComponent, SelectComponent],
   templateUrl: './movie-list.component.html',
   styleUrl: './movie-list.component.scss',
 })
@@ -19,8 +19,10 @@ export class MovieListComponent implements OnInit {
 
   displayedNowShowing: Movie[] = [];
   upcomingMovies: Movie[] = [];
+  comingSoonMovies: Movie[] = [];
+  premiereMovies: Movie[] = [];
 
-  activeTab: 'NOW_SHOWING' | 'COMING_SOON' = 'NOW_SHOWING';
+  activeTab: 'NOW_SHOWING' | 'COMING_SOON' | 'NOT_SCHEDULED' = 'NOW_SHOWING';
   searchQuery = '';
   selectedGenre = '';
   selectedFormat = '';
@@ -51,6 +53,10 @@ export class MovieListComponent implements OnInit {
     this.route.queryParams.subscribe((params) => {
       if (params['cinemaId']) this.selectedCinemaFilter = params['cinemaId'];
       if (params['q']) this.searchQuery = params['q'];
+      const status = params['status'];
+      if (status === 'NOW_SHOWING' || status === 'COMING_SOON' || status === 'NOT_SCHEDULED') {
+        this.activeTab = status;
+      }
       this.reloadShowtimes();
     });
 
@@ -69,6 +75,37 @@ export class MovieListComponent implements OnInit {
     });
   }
 
+  get genreOptions(): SelectOption<string>[] {
+    return [
+      { value: '', label: 'THỂ LOẠI' },
+      ...this.availableGenres.map((g) => ({ value: g, label: g })),
+    ];
+  }
+
+  get dateFilterOptions(): SelectOption<string>[] {
+    return [
+      { value: '', label: 'NGÀY CHIẾU' },
+      { value: 'today', label: `Hôm nay (${this.todayLabel})` },
+      { value: 'tomorrow', label: `Ngày mai (${this.tomorrowLabel})` },
+    ];
+  }
+
+  get formatOptions(): SelectOption<string>[] {
+    return [
+      { value: '', label: 'ĐỊNH DẠNG' },
+      { value: '2D', label: '2D Digital' },
+      { value: '3D', label: '3D Digital' },
+      { value: 'IMAX', label: 'IMAX Laser' },
+    ];
+  }
+
+  get cinemaFilterOptions(): SelectOption<string>[] {
+    return [
+      { value: '', label: 'RẠP CHIẾU' },
+      ...this.cinemas.map((c) => ({ value: c.id, label: c.name })),
+    ];
+  }
+
   onScheduleFilterChange(): void {
     this.reloadShowtimes();
   }
@@ -84,14 +121,15 @@ export class MovieListComponent implements OnInit {
       });
   }
 
-  setTab(tab: 'NOW_SHOWING' | 'COMING_SOON'): void {
+  setTab(tab: 'NOW_SHOWING' | 'COMING_SOON' | 'NOT_SCHEDULED'): void {
     this.activeTab = tab;
     this.applyFilters();
   }
 
   applyFilters(): void {
     let nowList = this.movies.filter((m) => m.status === 'NOW_SHOWING');
-    let upList = this.movies.filter((m) => m.status !== 'NOW_SHOWING');
+    let upList = this.movies.filter((m) => m.status === 'COMING_SOON');
+    let premiereList = this.movies.filter((m) => m.status === 'NOT_SCHEDULED');
 
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.toLowerCase().trim();
@@ -102,11 +140,13 @@ export class MovieListComponent implements OnInit {
 
       nowList = nowList.filter(filterFn);
       upList = upList.filter(filterFn);
+      premiereList = premiereList.filter(filterFn);
     }
 
     if (this.selectedGenre) {
       nowList = nowList.filter((m) => m.genres.includes(this.selectedGenre));
       upList = upList.filter((m) => m.genres.includes(this.selectedGenre));
+      premiereList = premiereList.filter((m) => m.genres.includes(this.selectedGenre));
     }
 
     if (this.selectedFormat) {
@@ -115,6 +155,7 @@ export class MovieListComponent implements OnInit {
         m.formats.includes(this.selectedFormat as Movie['formats'][number]);
       nowList = nowList.filter(matchFormat);
       upList = upList.filter(matchFormat);
+      premiereList = premiereList.filter(matchFormat);
     }
 
     if (this.selectedCinemaFilter || this.selectedDateFilter) {
@@ -122,11 +163,17 @@ export class MovieListComponent implements OnInit {
       nowList = nowList.filter((m) => movieIdsWithShowtimes.has(m.id));
     }
 
+    this.comingSoonMovies = upList;
+    this.premiereMovies = premiereList;
+
     if (this.activeTab === 'NOW_SHOWING') {
       this.displayedNowShowing = nowList;
       this.upcomingMovies = upList;
-    } else {
+    } else if (this.activeTab === 'COMING_SOON') {
       this.displayedNowShowing = upList;
+      this.upcomingMovies = [];
+    } else {
+      this.displayedNowShowing = premiereList;
       this.upcomingMovies = [];
     }
   }

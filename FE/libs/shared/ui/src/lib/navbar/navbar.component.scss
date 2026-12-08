@@ -12,6 +12,20 @@
   height: 80px;
   display: flex;
   align-items: center;
+  border-bottom: 1px solid transparent;
+  transition:
+    height 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+
+  &.is-scrolled {
+    height: 68px;
+    background-color: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom-color: rgba(218, 223, 232, 0.85);
+    box-shadow: 0 6px 24px rgba(26, 44, 80, 0.08);
+  }
 }
 
 .header-inner {

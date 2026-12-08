@@ -62,6 +62,18 @@ interface CinemaApi {
   timeZone: string | null;
 }
 
+interface CustomerFnbProductApi {
+  productId: number;
+  productCode: string;
+  productName: string;
+  imageUrl: string | null;
+  categoryCode: string;
+  categoryName: string;
+  unitCode: string;
+  unitPrice: number;
+  availableQuantity: number | null;
+}
+
 interface ScreeningApi {
   id: number;
   filmId: number;
@@ -115,7 +127,7 @@ export class CinemaService {
       .pipe(map((response) => response.data.seats.map((seat) => this.toSeat(seat))));
   }
 
-  getMovies(status?: 'NOW_SHOWING' | 'COMING_SOON'): Observable<Movie[]> {
+  getMovies(status?: 'NOW_SHOWING' | 'COMING_SOON' | 'NOT_SCHEDULED'): Observable<Movie[]> {
     const params = new HttpParams()
       .set('status', status ?? 'ALL')
       .set('page', '0')
@@ -202,8 +214,39 @@ export class CinemaService {
     );
   }
 
-  getFnbs(): Observable<FnbCombo[]> {
-    return of(FNB_CATALOG.map((f) => ({ ...f })));
+  getFnbs(cinemaId: number | string): Observable<FnbCombo[]> {
+    const params = new HttpParams().set('cinemaId', String(cinemaId));
+    return this.http.get<ApiResponse<CustomerFnbProductApi[]>>(`${this.bookingApi}/fnb`, { params }).pipe(
+      map(({ data }) => (data || []).map((product) => {
+        const category = this.fnbCategory(product.categoryCode);
+        const imageCategory = category === 'SNACK' ? 'POPCORN' : category;
+        const imageUrl = product.imageUrl || (FNB_CATALOG.find((item) => item.category === imageCategory)?.imageUrl ?? '');
+        const availability = product.availableQuantity == null
+          ? 'Không giới hạn tồn kho'
+          : `Còn ${product.availableQuantity} ${product.unitCode}`;
+        return {
+          id: String(product.productId),
+          productCode: product.productCode,
+          name: product.productName,
+          description: `${product.categoryName} · ${availability}`,
+          price: Number(product.unitPrice),
+          imageUrl,
+          category,
+          unitCode: product.unitCode,
+          availableQuantity: product.availableQuantity,
+          quantity: 0,
+        };
+      }))
+    );
+  }
+
+  private fnbCategory(categoryCode: string): FnbCombo['category'] {
+    switch (categoryCode.toUpperCase()) {
+      case 'COMBO': return 'COMBO';
+      case 'POPCORN': return 'POPCORN';
+      case 'DRINK': return 'DRINK';
+      default: return 'SNACK';
+    }
   }
 
   formatLocalDate(date: Date): string {
@@ -244,7 +287,14 @@ export class CinemaService {
   private toMovie(film: FilmApi): Movie {
     const rawRating = (film.ageClassification?.code || 'P').toUpperCase() as AgeRating;
     const rating: AgeRating = VALID_RATINGS.includes(rawRating) ? rawRating : 'P';
-    const status: Movie['status'] = film.status === 'NOW_SHOWING' ? 'NOW_SHOWING' : 'COMING_SOON';
+    const releaseDate = film.releaseDate?.slice(0, 10) || '';
+    const status: Movie['status'] = film.status === 'NOW_SHOWING'
+      ? 'NOW_SHOWING'
+      : film.status === 'COMING_SOON'
+        ? 'COMING_SOON'
+        : film.status === 'NOT_SCHEDULED'
+          ? 'NOT_SCHEDULED'
+          : 'PAST_SHOWING';
     const posterUrl = film.posterUri || '';
     return {
       id: String(film.id),
@@ -256,7 +306,7 @@ export class CinemaService {
       rating,
       ratingDesc: film.ageClassification?.name || film.ageClassification?.description || '',
       duration: film.runtimeMinutes ?? 120,
-      releaseDate: film.releaseDate || '',
+      releaseDate,
       status,
       genres: (film.genres ?? []).map((g) => g.name),
       formats: ['2D'],

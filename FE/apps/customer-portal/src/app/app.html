@@ -1,16 +1,53 @@
 @if (isAdminRoute()) {
   <router-outlet></router-outlet>
 } @else {
+  <div class="scroll-progress-track" aria-hidden="true">
+    <div
+      class="scroll-progress-fill"
+      [style.transform]="'scaleX(' + scrollProgress() + ')'"
+    ></div>
+  </div>
+
   <div class="thefilm-app-shell">
     <!-- Exact Figma Header / Navigation Bar Component -->
     <thefilm-navbar></thefilm-navbar>
 
     <!-- Main Application Content -->
-    <main class="app-main-content">
-      <router-outlet></router-outlet>
+    <main
+      #mainContent
+      class="app-main-content"
+      [class.thefilm-route-animating]="isRouteAnimating()"
+      (animationend)="onRouteAnimationEnd()"
+    >
+      <router-outlet (activate)="onRouteActivate()"></router-outlet>
     </main>
 
     <!-- Global Footer Component -->
     <thefilm-footer></thefilm-footer>
   </div>
+
+  <button
+    type="button"
+    class="scroll-to-top-btn"
+    [class.visible]="showBackToTop()"
+    [class.scrolling-up]="scrollDirection() === 'up'"
+    (click)="scrollToTop()"
+    aria-label="Lên đầu trang"
+    title="Lên đầu trang"
+  >
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m18 15-6-6-6 6" />
+    </svg>
+  </button>
 }
