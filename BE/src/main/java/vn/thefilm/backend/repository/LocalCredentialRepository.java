@@ -30,4 +30,13 @@ public class LocalCredentialRepository {
                 String.class, appUserId);
         return hashes.stream().findFirst();
     }
+
+    public void upsertPasswordHash(Long appUserId, String passwordHash) {
+        int updated = jdbcTemplate.update(
+                "UPDATE local_credential SET password_hash = ? WHERE app_user_id = ?",
+                passwordHash, appUserId);
+        if (updated == 0) {
+            save(appUserId, passwordHash);
+        }
+    }
 }

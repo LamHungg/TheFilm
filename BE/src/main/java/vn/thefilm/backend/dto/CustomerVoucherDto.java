@@ -10,6 +10,7 @@ public record CustomerVoucherDto(
         String campaignName,
         String discountType,
         BigDecimal discountValue,
+        BigDecimal minimumOrderAmount,
         BigDecimal maxDiscount,
         OffsetDateTime validFrom,
         OffsetDateTime validTo,

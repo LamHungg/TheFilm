@@ -8,6 +8,7 @@ import java.time.LocalDate;
 
 public record UpdateCustomerProfileRequest(
         @Size(max = 200) @Pattern(regexp = ".*\\S.*") String displayName,
+        @Size(max = 30) String phone,
         @Positive Long preferredCinemaId,
         @Past LocalDate dateOfBirth) {
 }

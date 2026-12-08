@@ -6,6 +6,7 @@ public record CustomerProfileDto(
         Long appUserId,
         String email,
         String displayName,
+        String phone,
         Long preferredCinemaId,
         String preferredLocale,
         LocalDate dateOfBirth,

@@ -32,7 +32,8 @@ public class AuthController {
         }
         CustomerProfileDto profile = customerAccountService.getProfile(principal.appUserId());
         return ApiResponse.success(new CustomerProfileDto(profile.appUserId(), profile.email(), profile.displayName(),
-                profile.preferredCinemaId(), profile.preferredLocale(), profile.dateOfBirth(), profile.loyaltyPoints(),
-                profile.memberTier(), principal.emailVerified()));
+                profile.phone(), profile.preferredCinemaId(), profile.preferredLocale(), profile.dateOfBirth(),
+                profile.loyaltyPoints(), profile.memberTier(),
+                profile.emailVerified() || principal.emailVerified()));
     }
 }

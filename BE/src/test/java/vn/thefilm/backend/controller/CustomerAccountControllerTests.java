@@ -164,10 +164,11 @@ class CustomerAccountControllerTests {
 
         mvc.perform(put(API + "/profile").with(authenticatedAs(principal))
                         .contentType("application/json")
-                        .content("{\"displayName\":\"Updated Customer\",\"preferredCinemaId\":2,"
+                        .content("{\"displayName\":\"Updated Customer\",\"phone\":\"0912345678\",\"preferredCinemaId\":2,"
                                 + "\"dateOfBirth\":\"1995-04-12\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.displayName").value("Updated Customer"))
+                .andExpect(jsonPath("$.data.phone").value("0912345678"))
                 .andExpect(jsonPath("$.data.preferredCinemaId").value(2))
                 .andExpect(jsonPath("$.data.dateOfBirth").value(dateOfBirth.toString()));
 
@@ -176,6 +177,8 @@ class CustomerAccountControllerTests {
                 Long.class, ISSUER, "update-subject");
         assertThat(jdbcTemplate.queryForObject("SELECT display_name FROM app_user WHERE app_user_id = ?",
                 String.class, appUserId)).isEqualTo("Updated Customer");
+        assertThat(jdbcTemplate.queryForObject("SELECT phone FROM app_user WHERE app_user_id = ?",
+                String.class, appUserId)).isEqualTo("0912345678");
         assertThat(jdbcTemplate.queryForObject("SELECT preferred_cinema_id FROM customer_profile WHERE app_user_id = ?",
                 Long.class, appUserId)).isEqualTo(2L);
         assertThat(jdbcTemplate.queryForObject("SELECT date_of_birth FROM customer_profile WHERE app_user_id = ?",

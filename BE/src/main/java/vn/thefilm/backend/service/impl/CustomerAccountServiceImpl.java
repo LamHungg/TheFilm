@@ -141,7 +141,7 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
     @Transactional
     public CustomerProfileDto getProfile(Long appUserId) {
         if (appUserId == null) throw new IllegalArgumentException("Không xác định được tài khoản khách hàng.");
-        List<?> rows = entityManager.createNativeQuery("SELECT u.app_user_id, u.email, u.display_name, "
+        List<?> rows = entityManager.createNativeQuery("SELECT u.app_user_id, u.email, u.display_name, u.phone, "
                         + "p.preferred_cinema_id, p.preferred_locale, p.date_of_birth, "
                         + "COALESCE(p.loyalty_points, 0), COALESCE(p.member_tier, 'STANDARD'), u.email_verified "
                         + "FROM app_user u JOIN customer_profile p ON p.app_user_id = u.app_user_id "
@@ -150,8 +150,8 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
         if (rows.isEmpty()) throw new IllegalArgumentException("Không tìm thấy hồ sơ khách hàng.");
         Object[] row = (Object[]) rows.get(0);
 
-        long dbLoyaltyPoints = ((Number) row[6]).longValue();
-        String tier = row[7] == null ? "STANDARD" : row[7].toString();
+        long dbLoyaltyPoints = ((Number) row[7]).longValue();
+        String tier = row[8] == null ? "STANDARD" : row[8].toString();
 
         // Calculate points from customer orders: 1 point per 10,000 VND spent
         List<?> orderSumResult = entityManager.createNativeQuery(
@@ -179,8 +179,9 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
         }
 
         return new CustomerProfileDto(((Number) row[0]).longValue(), (String) row[1], (String) row[2],
-                row[3] == null ? null : ((Number) row[3]).longValue(), (String) row[4], toLocalDate(row[5]),
-                effectivePoints, tier, "Y".equalsIgnoreCase(row[8] == null ? "N" : row[8].toString()));
+                (String) row[3], row[4] == null ? null : ((Number) row[4]).longValue(), (String) row[5],
+                toLocalDate(row[6]), effectivePoints, tier,
+                "Y".equalsIgnoreCase(row[9] == null ? "N" : row[9].toString()));
     }
 
     @Override
@@ -188,7 +189,7 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
     public List<CustomerVoucherDto> getActiveVouchers() {
         List<?> rows = entityManager.createNativeQuery(
                 "SELECT v.voucher_id, v.voucher_code, c.campaign_code, c.campaign_name, "
-                + "c.discount_type, c.discount_value, c.max_discount, "
+                + "c.discount_type, c.discount_value, c.minimum_order_amount, c.max_discount, "
                 + "TO_CHAR(COALESCE(v.valid_from, c.valid_from), 'YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM') AS valid_from, "
                 + "TO_CHAR(COALESCE(v.valid_to, c.valid_to), 'YYYY-MM-DD\"T\"HH24:MI:SS.FF3TZH:TZM') AS valid_to, "
                 + "v.status "
@@ -209,14 +210,15 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
             String campaignName = (String) r[3];
             String discountType = (String) r[4];
             BigDecimal discountValue = r[5] != null ? new BigDecimal(r[5].toString()) : BigDecimal.ZERO;
-            BigDecimal maxDiscount = r[6] != null ? new BigDecimal(r[6].toString()) : null;
-            OffsetDateTime validFrom = toOffsetDateTime(r[7]);
-            OffsetDateTime validTo = toOffsetDateTime(r[8]);
-            String status = (String) r[9];
+            BigDecimal minimumOrderAmount = r[6] != null ? new BigDecimal(r[6].toString()) : null;
+            BigDecimal maxDiscount = r[7] != null ? new BigDecimal(r[7].toString()) : null;
+            OffsetDateTime validFrom = toOffsetDateTime(r[8]);
+            OffsetDateTime validTo = toOffsetDateTime(r[9]);
+            String status = (String) r[10];
 
             list.add(new CustomerVoucherDto(
                     voucherId, voucherCode, campaignCode, campaignName,
-                    discountType, discountValue, maxDiscount, validFrom, validTo, status
+                    discountType, discountValue, minimumOrderAmount, maxDiscount, validFrom, validTo, status
             ));
         }
         return list;
@@ -238,10 +240,19 @@ public class CustomerAccountServiceImpl implements CustomerAccountService {
     @Transactional
     public CustomerProfileDto updateProfile(Long appUserId, UpdateCustomerProfileRequest request) {
         Objects.requireNonNull(request, "Thông tin hồ sơ là bắt buộc.");
-        entityManager.createNativeQuery("UPDATE app_user SET display_name = :name, updated_at = CURRENT_TIMESTAMP "
-                        + "WHERE app_user_id = :id")
-                .setParameter("name", blankToNull(request.displayName())).setParameter("id", appUserId)
-                .executeUpdate();
+        if (request.phone() != null) {
+            entityManager.createNativeQuery("UPDATE app_user SET display_name = :name, phone = :phone, "
+                            + "updated_at = CURRENT_TIMESTAMP WHERE app_user_id = :id")
+                    .setParameter("name", blankToNull(request.displayName()))
+                    .setParameter("phone", blankToNull(request.phone()))
+                    .setParameter("id", appUserId)
+                    .executeUpdate();
+        } else {
+            entityManager.createNativeQuery("UPDATE app_user SET display_name = :name, updated_at = CURRENT_TIMESTAMP "
+                            + "WHERE app_user_id = :id")
+                    .setParameter("name", blankToNull(request.displayName())).setParameter("id", appUserId)
+                    .executeUpdate();
+        }
         entityManager.createNativeQuery("UPDATE customer_profile SET preferred_cinema_id = :cinema, "
                         + "date_of_birth = :dob, updated_at = CURRENT_TIMESTAMP WHERE app_user_id = :id")
                 .setParameter("cinema", request.preferredCinemaId())
