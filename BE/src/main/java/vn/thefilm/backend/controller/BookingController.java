@@ -5,6 +5,10 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -32,6 +36,7 @@ import vn.thefilm.backend.security.TheFilmUserPrincipal;
 import vn.thefilm.backend.service.BookingService;
 import vn.thefilm.backend.service.CustomerAccountService;
 import vn.thefilm.backend.service.PromoVoucherService;
+import vn.thefilm.backend.service.TicketPdfService;
 
 import java.util.List;
 
@@ -42,24 +47,31 @@ public class BookingController {
     private final BookingService bookingService;
     private final CustomerAccountService customerAccountService;
     private final PromoVoucherService promoVoucherService;
+    private final TicketPdfService ticketPdfService;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public BookingController(BookingService bookingService) {
-        this(bookingService, null, null);
+        this(bookingService, null, null, null);
     }
 
     public BookingController(BookingService bookingService, CustomerAccountService customerAccountService) {
-        this(bookingService, customerAccountService, null);
+        this(bookingService, customerAccountService, null, null);
+    }
+
+    public BookingController(BookingService bookingService, CustomerAccountService customerAccountService,
+            PromoVoucherService promoVoucherService) {
+        this(bookingService, customerAccountService, promoVoucherService, null);
     }
 
     @Autowired
     public BookingController(BookingService bookingService, CustomerAccountService customerAccountService,
-            PromoVoucherService promoVoucherService) {
+            PromoVoucherService promoVoucherService, TicketPdfService ticketPdfService) {
         this.bookingService = bookingService;
         this.customerAccountService = customerAccountService;
         this.promoVoucherService = promoVoucherService;
+        this.ticketPdfService = ticketPdfService;
     }
 
     @GetMapping("/screenings/{id}/seats")
@@ -150,6 +162,18 @@ public class BookingController {
         Long appUserId = authenticatedCustomerId(authentication);
         requireOrderOwnerByCode(code, appUserId);
         return ApiResponse.success(bookingService.getTickets(code));
+    }
+
+    @GetMapping(value = "/orders/{code}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Transactional
+    public ResponseEntity<byte[]> downloadOrderPdf(@PathVariable String code, Authentication authentication) {
+        Long appUserId = authenticatedCustomerId(authentication);
+        requireOrderOwnerByCode(code, appUserId);
+        OrderResponse order = bookingService.getOrderDetails(code);
+        byte[] pdf = ticketPdfService.renderOrderTicketPdf(order);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentDisposition(ContentDisposition.attachment().filename("ve-" + order.orderCode() + ".pdf").build());
+        return ResponseEntity.ok().headers(headers).contentType(MediaType.APPLICATION_PDF).body(pdf);
     }
 
     private Long authenticatedCustomerId(Authentication authentication) {

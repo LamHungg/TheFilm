@@ -51,21 +51,21 @@ public class CounterFnbInventoryService {
                 SELECT product.fnb_product_id, product.product_code, product.product_name,
                        category.fnb_category_id, category.category_code, category.category_name,
                        product.product_type, product.unit_code, product.track_inventory, product.status,
-                       product.low_stock_threshold, price.unit_price,
+                       product.low_stock_threshold, product.image_url, price.unit_price,
                        NVL(stock.on_hand_quantity, 0) on_hand_quantity,
                        NVL(stock.reserved_quantity, 0) reserved_quantity
                 FROM fnb_product product
                 JOIN fnb_category category ON category.fnb_category_id = product.fnb_category_id
                 LEFT JOIN current_price price ON price.fnb_product_id = product.fnb_product_id AND price.rn = 1
                 LEFT JOIN stock ON stock.fnb_product_id = product.fnb_product_id
-                WHERE product.status = 'ACTIVE' AND price.unit_price IS NOT NULL
+                WHERE product.status = 'ACTIVE' AND category.status = 'ACTIVE' AND price.unit_price IS NOT NULL
                   AND (product.track_inventory = 'N' OR NVL(stock.on_hand_quantity, 0) - NVL(stock.reserved_quantity, 0) >= 1)
                 ORDER BY category.category_name, product.product_name
                 """, (rs, row) -> {
                     BigDecimal onHand = valueOrZero(rs.getBigDecimal("on_hand_quantity"));
                     BigDecimal reserved = valueOrZero(rs.getBigDecimal("reserved_quantity"));
                     return new ProductDto(rs.getLong("fnb_product_id"), rs.getString("product_code"),
-                            rs.getString("product_name"), rs.getLong("fnb_category_id"),
+                            rs.getString("product_name"), rs.getString("image_url"), rs.getLong("fnb_category_id"),
                             rs.getString("category_code"), rs.getString("category_name"),
                             rs.getString("product_type"), rs.getString("unit_code"), onHand, reserved,
                             onHand.subtract(reserved), rs.getBigDecimal("unit_price"),
@@ -100,7 +100,6 @@ public class CounterFnbInventoryService {
 
     @Transactional
     public void reserveOrder(SalesOrderEntity order) {
-        if (order.getSalesChannel() != SalesChannel.BOX) return;
         for (SalesOrderLineEntity line : fnbLines(order)) {
             if (line.getInventoryLocationId() != null) continue;
             Integer tracked = jdbc.queryForObject("SELECT CASE WHEN track_inventory = 'Y' THEN 1 ELSE 0 END FROM fnb_product WHERE fnb_product_id = ?",
@@ -134,7 +133,6 @@ public class CounterFnbInventoryService {
 
     @Transactional
     public void completeOrder(SalesOrderEntity order) {
-        if (order.getSalesChannel() != SalesChannel.BOX) return;
         if (fnbLines(order).stream().anyMatch(line -> line.getInventoryLocationId() == null)) reserveOrder(order);
         for (SalesOrderLineEntity line : fnbLines(order)) {
             Long locationId = line.getInventoryLocationId();
@@ -181,12 +179,13 @@ public class CounterFnbInventoryService {
     private void postSaleTransaction(SalesOrderEntity order, SalesOrderLineEntity line, Long locationId,
             BigDecimal quantity, BigDecimal before, BigDecimal after) {
         String number = "FNB-SALE-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
+        String reasonPrefix = order.getSalesChannel() == SalesChannel.BOX ? "Bán tại quầy " : "Bán trực tuyến ";
         jdbc.update("""
                 INSERT INTO inventory_txn
                     (inventory_location_id, txn_number, txn_type, reference_type, reference_code,
                      txn_status, reason, created_by, occurred_at)
                 VALUES (?, ?, 'SALE', 'SALES_ORDER', ?, 'POSTED', ?, ?, SYSTIMESTAMP)
-                """, locationId, number, order.getOrderNumber(), "Bán tại quầy " + order.getOrderNumber(), order.getCreatedBy());
+                """, locationId, number, order.getOrderNumber(), reasonPrefix + order.getOrderNumber(), order.getCreatedBy());
         Long txnId = jdbc.queryForObject("SELECT inventory_txn_id FROM inventory_txn WHERE txn_number = ?", Long.class, number);
         try {
             jdbc.update("""

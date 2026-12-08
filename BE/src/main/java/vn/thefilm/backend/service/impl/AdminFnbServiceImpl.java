@@ -34,7 +34,7 @@ public class AdminFnbServiceImpl implements AdminFnbService {
         BigDecimal onHand = valueOrZero(rs.getBigDecimal("on_hand_quantity"));
         BigDecimal reserved = valueOrZero(rs.getBigDecimal("reserved_quantity"));
         return new ProductDto(rs.getLong("fnb_product_id"), rs.getString("product_code"),
-                rs.getString("product_name"), rs.getLong("fnb_category_id"),
+                rs.getString("product_name"), rs.getString("image_url"), rs.getLong("fnb_category_id"),
                 rs.getString("category_code"), rs.getString("category_name"),
                 rs.getString("product_type"), rs.getString("unit_code"), onHand, reserved,
                 onHand.subtract(reserved), rs.getBigDecimal("unit_price"),
@@ -117,6 +117,7 @@ public class AdminFnbServiceImpl implements AdminFnbService {
     public ProductDto createProduct(Long cinemaId, ProductCreateRequest request, AdminActionContext context) {
         String code = request.productCode().trim().toUpperCase();
         String name = request.productName().trim();
+        String imageUrl = normalizeImageUrl(request.imageUrl());
         if (!request.trackInventory() && request.initialStock().compareTo(ZERO) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sản phẩm không theo dõi tồn không nhận số lượng đầu kỳ.");
         }
@@ -127,13 +128,13 @@ public class AdminFnbServiceImpl implements AdminFnbService {
         try {
             jdbc.update("""
                     INSERT INTO fnb_product
-                        (fnb_category_id, product_code, product_name, product_type, unit_code,
+                        (fnb_category_id, product_code, product_name, image_url, product_type, unit_code,
                          tax_category_id, track_inventory, low_stock_threshold, status)
-                    VALUES (?, ?, ?, ?, ?,
+                    VALUES (?, ?, ?, ?, ?, ?,
                         (SELECT MAX(tax_category_id) FROM tax_category
                          WHERE category_code = 'FNB' AND status = 'ACTIVE'),
                         ?, ?, 'ACTIVE')
-                    """, request.categoryId(), code, name, request.productType(),
+                    """, request.categoryId(), code, name, imageUrl, request.productType(),
                     request.unitCode().trim().toUpperCase(), request.trackInventory() ? "Y" : "N",
                     request.lowStockThreshold());
         } catch (DuplicateKeyException exception) {
@@ -163,16 +164,17 @@ public class AdminFnbServiceImpl implements AdminFnbService {
     public ProductDto updateProduct(Long cinemaId, Long productId, ProductUpdateRequest request,
             AdminActionContext context) {
         ProductDto before = productById(cinemaId, productId);
+        String imageUrl = normalizeImageUrl(request.imageUrl());
         Integer categoryExists = jdbc.queryForObject("SELECT COUNT(*) FROM fnb_category WHERE fnb_category_id = ? AND status = 'ACTIVE'",
                 Integer.class, request.categoryId());
         if (categoryExists == null || categoryExists == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Danh mục F&B không còn hoạt động.");
         }
         jdbc.update("""
-                UPDATE fnb_product SET product_name = ?, fnb_category_id = ?, low_stock_threshold = ?, status = ?
+                UPDATE fnb_product SET product_name = ?, fnb_category_id = ?, low_stock_threshold = ?, status = ?, image_url = ?
                 WHERE fnb_product_id = ?
                 """, request.productName().trim(), request.categoryId(), request.lowStockThreshold(),
-                request.status(), productId);
+                request.status(), imageUrl, productId);
 
         BigDecimal previousPrice = jdbc.query("""
                 SELECT unit_price FROM fnb_product_price
@@ -266,7 +268,7 @@ public class AdminFnbServiceImpl implements AdminFnbService {
                 SELECT product.fnb_product_id, product.product_code, product.product_name,
                        category.fnb_category_id, category.category_code, category.category_name,
                        product.product_type, product.unit_code, product.track_inventory, product.status,
-                       product.low_stock_threshold, price.unit_price,
+                       product.low_stock_threshold, product.image_url, price.unit_price,
                        NVL(stock.on_hand_quantity, 0) on_hand_quantity,
                        NVL(stock.reserved_quantity, 0) reserved_quantity
                 FROM fnb_product product
@@ -284,6 +286,22 @@ public class AdminFnbServiceImpl implements AdminFnbService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm F&B.");
         }
         return products.get(0);
+    }
+
+    private String normalizeImageUrl(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) return null;
+        String value = imageUrl.trim();
+        try {
+            java.net.URI uri = java.net.URI.create(value);
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null || scheme == null
+                    || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
+                throw new IllegalArgumentException();
+            }
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Link ảnh phải là địa chỉ http hoặc https hợp lệ.");
+        }
+        return value;
     }
 
     private List<LocationDto> locations(Long cinemaId) {

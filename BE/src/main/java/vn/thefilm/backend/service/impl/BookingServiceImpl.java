@@ -21,6 +21,7 @@ import vn.thefilm.backend.dto.HoldSeatsResponse;
 import vn.thefilm.backend.dto.SeatItemDto;
 import vn.thefilm.backend.dto.SeatLayoutResponse;
 import vn.thefilm.backend.dto.CreateOrderRequest;
+import vn.thefilm.backend.dto.TicketAdminDtos.CounterFnbItemRequest;
 import vn.thefilm.backend.dto.OrderResponse;
 import vn.thefilm.backend.dto.PaymentRequest;
 import vn.thefilm.backend.dto.PaymentResponse;
@@ -61,6 +62,8 @@ public class BookingServiceImpl implements BookingService {
     private final TicketRepository ticketRepository;
     private final CounterFnbInventoryService counterFnbInventory;
     private final PromoVoucherService promoVouchers;
+    @Autowired(required = false)
+    private TicketEmailService ticketEmailService;
 
     public BookingServiceImpl(
             ShowSeatRepository showSeatRepository,
@@ -104,12 +107,15 @@ public class BookingServiceImpl implements BookingService {
     @Transactional(readOnly = true)
     public SeatLayoutResponse getScreeningSeats(Long screeningId) {
         OffsetDateTime now = OffsetDateTime.now();
+        List<ShowSeatEntity> showSeats = showSeatRepository
+                .findByScreening_ScreeningIdOrderByRowLabelSnapshotAscSeatCodeSnapshotAsc(screeningId);
         Map<Long, java.math.BigDecimal> prices = new LinkedHashMap<>();
-        for (SeatBasePriceProjection price : priceRuleRepository.findBasePricesForScreening(screeningId, now)) {
+        int weekdayNo = showSeats.isEmpty() ? 0
+                : showSeats.get(0).getScreening().getStartsAt().getDayOfWeek().getValue();
+        for (SeatBasePriceProjection price : priceRuleRepository.findBasePricesForScreening(screeningId, now, weekdayNo)) {
             prices.put(price.getShowSeatId(), price.getBasePrice());
         }
-        List<SeatItemDto> seats = showSeatRepository
-                .findByScreening_ScreeningIdOrderByRowLabelSnapshotAscSeatCodeSnapshotAsc(screeningId)
+        List<SeatItemDto> seats = showSeats
                 .stream()
                 .map(seat -> toSeatItem(seat, now, prices.get(seat.getShowSeatId())))
                 .toList();
@@ -228,7 +234,13 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public OrderResponse createCounterOrder(CreateOrderRequest request, Long createdBy) {
-        return createOrder(request, SalesChannel.BOX, createdBy, null);
+        return createCounterOrder(request, createdBy, null);
+    }
+
+    @Override
+    @Transactional
+    public OrderResponse createCounterOrder(CreateOrderRequest request, Long createdBy, Long appUserId) {
+        return createOrder(request, SalesChannel.BOX, createdBy, appUserId);
     }
 
     private OrderResponse createOrder(CreateOrderRequest request, SalesChannel salesChannel, Long createdBy,
@@ -262,7 +274,8 @@ public class BookingServiceImpl implements BookingService {
         }
         var screening = seats.get(0).getScreening();
         Map<Long, BigDecimal> prices = new LinkedHashMap<>();
-        priceRuleRepository.findBasePricesForScreening(request.screeningId(), now)
+        priceRuleRepository.findBasePricesForScreening(request.screeningId(), now,
+                        screening.getStartsAt().getDayOfWeek().getValue())
                 .forEach(p -> prices.put(p.getShowSeatId(), p.getBasePrice()));
         BigDecimal subtotal = BigDecimal.ZERO;
         for (ShowSeatEntity seat : seats) {
@@ -271,6 +284,12 @@ public class BookingServiceImpl implements BookingService {
             subtotal = subtotal.add(price);
         }
         List<CreateOrderRequest.FnbItem> fnbItems = request.fnbItems() == null ? List.of() : request.fnbItems();
+        if (!fnbItems.isEmpty() && counterFnbInventory != null) {
+            List<CounterFnbItemRequest> requestedProducts = fnbItems.stream()
+                    .map(item -> new CounterFnbItemRequest(item.productId(), item.quantity()))
+                    .toList();
+            fnbItems = counterFnbInventory.orderItems(request.screeningId(), requestedProducts);
+        }
         for (CreateOrderRequest.FnbItem item : fnbItems) {
             if (item == null || item.productId() == null || item.productName() == null || item.productName().isBlank()
                     || item.quantity() == null || item.quantity() <= 0 || item.unitPrice() == null || item.unitPrice().signum() < 0)
@@ -292,6 +311,7 @@ public class BookingServiceImpl implements BookingService {
         SalesOrderEntity order = new SalesOrderEntity(code, request.idempotencyKey(), cinemaId,
                 cinemaId, request.guestName(), request.guestEmail(), request.guestPhone(), subtotal,
                 discount, vat, subtotal.subtract(discount).add(vat), expires, salesChannel, createdBy);
+        order.assignCustomerAccount(appUserId);
         BigDecimal remainingDiscount = discount;
         BigDecimal remainingBase = subtotal;
         int line = 1;
@@ -324,7 +344,7 @@ public class BookingServiceImpl implements BookingService {
                 throw new IllegalStateException("Giá trị voucher thay đổi trong lúc tạo đơn; vui lòng thử lại.");
             }
         }
-        if (counterFnbInventory != null && salesChannel == SalesChannel.BOX) counterFnbInventory.reserveOrder(order);
+        if (counterFnbInventory != null) counterFnbInventory.reserveOrder(order);
         for (ShowSeatEntity seat : seats) {
             seat.hold(order, expires);
             seatHoldRepository.findByShowSeat_ShowSeatIdAndHoldStatus(seat.getShowSeatId(), SeatHoldStatus.HELD)
@@ -416,6 +436,9 @@ public class BookingServiceImpl implements BookingService {
         seatHoldRepository.findBySalesOrder_SalesOrderIdAndHoldStatus(order.getSalesOrderId(), SeatHoldStatus.HELD)
                 .forEach(SeatHoldEntity::confirm);
         order.markIssued(now);
+        if (ticketEmailService != null) {
+            ticketEmailService.sendIssuedTicketsAsync(order, toOrderResponse(order));
+        }
         return new PaymentResponse(orderCode, "SUCCEEDED", order.getOrderStatus().name(),
                 payment.getProviderTxnRef(), now);
     }

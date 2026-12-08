@@ -16,6 +16,7 @@ public final class AdminFnbDtos {
     public record CategoryDto(Long categoryId, String categoryCode, String categoryName) { }
     public record LocationDto(Long locationId, String locationCode, String locationName, String locationType) { }
     public record ProductDto(Long productId, String productCode, String productName,
+            String imageUrl,
             Long categoryId, String categoryCode, String categoryName, String productType, String unitCode,
             BigDecimal onHandQuantity, BigDecimal reservedQuantity, BigDecimal availableQuantity,
             BigDecimal unitPrice, BigDecimal lowStockThreshold, boolean trackInventory, String status) { }
@@ -36,14 +37,28 @@ public final class AdminFnbDtos {
             @NotNull @DecimalMin("0.01") BigDecimal unitPrice,
             @NotNull @DecimalMin("0.001") BigDecimal lowStockThreshold,
             @NotNull @DecimalMin("0") BigDecimal initialStock,
-            boolean trackInventory) { }
+            boolean trackInventory,
+            @Size(max = 2048) String imageUrl) {
+        public ProductCreateRequest(String productCode, String productName, Long categoryId, String productType,
+                String unitCode, BigDecimal unitPrice, BigDecimal lowStockThreshold, BigDecimal initialStock,
+                boolean trackInventory) {
+            this(productCode, productName, categoryId, productType, unitCode, unitPrice,
+                    lowStockThreshold, initialStock, trackInventory, null);
+        }
+    }
 
     public record ProductUpdateRequest(
             @NotBlank @Size(max = 250) String productName,
             @NotNull @Positive Long categoryId,
             @NotNull @DecimalMin("0.01") BigDecimal unitPrice,
             @NotNull @DecimalMin("0.001") BigDecimal lowStockThreshold,
-            @NotBlank @Pattern(regexp = "ACTIVE|INACTIVE") String status) { }
+            @NotBlank @Pattern(regexp = "ACTIVE|INACTIVE") String status,
+            @Size(max = 2048) String imageUrl) {
+        public ProductUpdateRequest(String productName, Long categoryId, BigDecimal unitPrice,
+                BigDecimal lowStockThreshold, String status) {
+            this(productName, categoryId, unitPrice, lowStockThreshold, status, null);
+        }
+    }
 
     public record InventoryMovementRequest(
             @NotNull @Positive Long locationId,

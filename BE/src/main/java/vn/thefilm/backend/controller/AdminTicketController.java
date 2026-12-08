@@ -4,6 +4,10 @@ import java.time.OffsetDateTime;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -40,14 +44,26 @@ public class AdminTicketController {
     private final AdminOrgService orgService;
     private final AdminCinemaAccess cinemaAccess;
     private final vn.thefilm.backend.service.impl.CounterFnbInventoryService counterFnbInventory;
+    private final TicketPdfService ticketPdfService;
     public AdminTicketController(TicketManagementService service, BookingService bookingService,
             AdminCounterSaleService counterSaleService, AdminScopeGuard scopeGuard,
             AdminScreeningService screeningService, AdminOrgService orgService, AdminCinemaAccess cinemaAccess,
-            vn.thefilm.backend.service.impl.CounterFnbInventoryService counterFnbInventory) {
+            vn.thefilm.backend.service.impl.CounterFnbInventoryService counterFnbInventory,
+            TicketPdfService ticketPdfService) {
         this.service=service; this.bookingService=bookingService; this.counterSaleService=counterSaleService;
         this.scopeGuard=scopeGuard; this.screeningService=screeningService; this.orgService=orgService;
         this.cinemaAccess=cinemaAccess;
         this.counterFnbInventory=counterFnbInventory;
+        this.ticketPdfService=ticketPdfService;
+    }
+
+    @GetMapping(value = "/orders/{code}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> downloadAdminOrderPdf(@PathVariable String code, Authentication auth) {
+        OrderResponse order = counterSaleService.getStatus(auth, code);
+        byte[] pdf = ticketPdfService.renderOrderTicketPdf(order);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentDisposition(ContentDisposition.attachment().filename("ve-" + order.orderCode() + ".pdf").build());
+        return ResponseEntity.ok().headers(headers).contentType(MediaType.APPLICATION_PDF).body(pdf);
     }
     @GetMapping("/cinemas")
     public ApiResponse<java.util.List<CinemaAdminDto>> cinemas(Authentication auth) {

@@ -106,6 +106,9 @@ public class SalesOrderEntity {
         return order;
     }
     public void addLine(SalesOrderLineEntity line) { lines.add(line); }
+    public void assignCustomerAccount(Long appUserId) {
+        if (appUserId != null) this.appUserId = appUserId;
+    }
     public void updateTotals(BigDecimal subtotalAmount, BigDecimal discountAmount,
             BigDecimal taxAmount, BigDecimal totalAmount) {
         this.subtotalAmount = subtotalAmount;

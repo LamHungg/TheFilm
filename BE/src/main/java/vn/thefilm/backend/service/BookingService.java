@@ -23,6 +23,9 @@ public interface BookingService {
     OrderResponse createOrder(CreateOrderRequest request);
     default OrderResponse createOrder(CreateOrderRequest request, Long appUserId) { return createOrder(request); }
     OrderResponse createCounterOrder(CreateOrderRequest request, Long createdBy);
+    default OrderResponse createCounterOrder(CreateOrderRequest request, Long createdBy, Long appUserId) {
+        return createCounterOrder(request, createdBy);
+    }
     PaymentResponse processPayment(String orderCode, PaymentRequest request);
     OrderResponse getOrderDetails(String orderCode);
     List<TicketResponse> getTickets(String orderCode);

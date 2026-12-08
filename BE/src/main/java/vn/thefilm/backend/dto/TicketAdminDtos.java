@@ -23,13 +23,19 @@ public final class TicketAdminDtos {
     public record CounterSaleRequest(@NotNull @Positive Long screeningId,
             @NotEmpty @Size(max=8) List<@NotNull @Positive Long> showSeatIds,
             @NotNull CounterPaymentMethod paymentMethod, @NotBlank @Size(max=80) String idempotencyKey,
-            Long salesOrderId, String holdToken, @Size(max=40) List<@Valid CounterFnbItemRequest> fnbItems) {
+            Long salesOrderId, String holdToken, @Size(max=40) List<@Valid CounterFnbItemRequest> fnbItems,
+            @Size(max=30) String memberPhone) {
         public CounterSaleRequest(Long screeningId, List<Long> showSeatIds, CounterPaymentMethod paymentMethod, String idempotencyKey) {
-            this(screeningId, showSeatIds, paymentMethod, idempotencyKey, null, null, List.of());
+            this(screeningId, showSeatIds, paymentMethod, idempotencyKey, null, null, List.of(), null);
         }
         public CounterSaleRequest(Long screeningId, List<Long> showSeatIds, CounterPaymentMethod paymentMethod,
                 String idempotencyKey, Long salesOrderId, String holdToken) {
-            this(screeningId, showSeatIds, paymentMethod, idempotencyKey, salesOrderId, holdToken, List.of());
+            this(screeningId, showSeatIds, paymentMethod, idempotencyKey, salesOrderId, holdToken, List.of(), null);
+        }
+        public CounterSaleRequest(Long screeningId, List<Long> showSeatIds, CounterPaymentMethod paymentMethod,
+                String idempotencyKey, Long salesOrderId, String holdToken,
+                List<CounterFnbItemRequest> fnbItems) {
+            this(screeningId, showSeatIds, paymentMethod, idempotencyKey, salesOrderId, holdToken, fnbItems, null);
         }
     }
     public record CounterSaleResponse(vn.thefilm.backend.dto.OrderResponse order,

@@ -5,6 +5,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,6 +34,7 @@ import vn.thefilm.backend.security.TheFilmUserPrincipal;
 import vn.thefilm.backend.service.AdminActionContext;
 import vn.thefilm.backend.service.AdminFnbService;
 import vn.thefilm.backend.service.AdminOrgService;
+import vn.thefilm.backend.service.impl.AdminGovernanceService;
 
 @RestController
 @Validated
@@ -43,13 +45,16 @@ public class AdminFnbController {
     private final AdminOrgService orgService;
     private final AdminCinemaAccess cinemaAccess;
     private final AdminScopeGuard scopeGuard;
+    private final AdminGovernanceService governance;
 
     public AdminFnbController(AdminFnbService service, AdminOrgService orgService,
-            AdminCinemaAccess cinemaAccess, AdminScopeGuard scopeGuard) {
+            AdminCinemaAccess cinemaAccess, AdminScopeGuard scopeGuard,
+            AdminGovernanceService governance) {
         this.service = service;
         this.orgService = orgService;
         this.cinemaAccess = cinemaAccess;
         this.scopeGuard = scopeGuard;
+        this.governance = governance;
     }
 
     @GetMapping("/cinemas")
@@ -68,38 +73,56 @@ public class AdminFnbController {
     }
 
     @PostMapping("/products")
-    public ApiResponse<ProductDto> createProduct(Authentication authentication,
+    public ResponseEntity<ApiResponse<?>> createProduct(Authentication authentication,
             @RequestParam @Positive Long cinemaId,
             @Valid @RequestBody ProductCreateRequest request,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId,
             HttpServletRequest http) {
         scopeGuard.forCinema(authentication, cinemaId);
-        return ApiResponse.success(service.createProduct(cinemaId, request,
-                AdminActionContext.of(principal, traceId, http.getRemoteAddr())));
+        AdminActionContext ctx = AdminActionContext.of(principal, traceId, http.getRemoteAddr());
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "FNB", "FNB_PRODUCT_CREATE", cinemaId, null, cinemaId,
+                    "Thêm sản phẩm F&B: " + request.productName() + " (" + request.productCode() + ")",
+                    request, principal, ctx)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(service.createProduct(cinemaId, request, ctx)));
     }
 
     @PutMapping("/products/{productId}")
-    public ApiResponse<ProductDto> updateProduct(Authentication authentication,
+    public ResponseEntity<ApiResponse<?>> updateProduct(Authentication authentication,
             @RequestParam @Positive Long cinemaId, @PathVariable @Positive Long productId,
             @Valid @RequestBody ProductUpdateRequest request,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId,
             HttpServletRequest http) {
         scopeGuard.forCinema(authentication, cinemaId);
-        return ApiResponse.success(service.updateProduct(cinemaId, productId, request,
-                AdminActionContext.of(principal, traceId, http.getRemoteAddr())));
+        AdminActionContext ctx = AdminActionContext.of(principal, traceId, http.getRemoteAddr());
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "FNB", "FNB_PRODUCT_UPDATE", cinemaId, productId, cinemaId,
+                    "Cập nhật sản phẩm F&B #" + productId + ": " + request.productName(),
+                    request, principal, ctx)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(service.updateProduct(cinemaId, productId, request, ctx)));
     }
 
     @PostMapping("/products/{productId}/inventory")
-    public ApiResponse<InventoryMovementDto> postInventoryMovement(Authentication authentication,
+    public ResponseEntity<ApiResponse<?>> postInventoryMovement(Authentication authentication,
             @RequestParam @Positive Long cinemaId, @PathVariable @Positive Long productId,
             @Valid @RequestBody InventoryMovementRequest request,
             @AuthenticationPrincipal TheFilmUserPrincipal principal,
             @RequestHeader(value = "X-Request-Id", required = false) String traceId,
             HttpServletRequest http) {
         scopeGuard.forCinema(authentication, cinemaId);
-        return ApiResponse.success(service.postInventoryMovement(cinemaId, productId, request,
-                AdminActionContext.of(principal, traceId, http.getRemoteAddr())));
+        AdminActionContext ctx = AdminActionContext.of(principal, traceId, http.getRemoteAddr());
+        if (!governance.isChainAdmin(authentication)) {
+            return ResponseEntity.accepted().body(ApiResponse.success(governance.submitChangeRequest(
+                    "FNB", "FNB_INVENTORY_MOVEMENT", cinemaId, productId, cinemaId,
+                    "Điều chỉnh kho F&B sản phẩm #" + productId + " (" + request.transactionType() + ": " + request.quantity() + ")",
+                    request, principal, ctx)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(service.postInventoryMovement(cinemaId, productId, request, ctx)));
     }
 }
