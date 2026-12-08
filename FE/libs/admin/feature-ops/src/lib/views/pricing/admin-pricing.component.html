@@ -64,7 +64,7 @@
                 <div class="type-sub text-muted">{{ getSeatTypeName(r.seatTypeId) }} · {{ getRoomTypeName(r.roomTypeId) }}</div>
               </div>
               <div class="col-cell col-validity">
-                <div>{{ getWeekdayLabel(r.weekdayNo) }}</div>
+                <div>{{ getWeekdayLabel(r.weekdayNos ?? r.weekdayNo) }}</div>
                 <div class="type-sub text-muted">Từ: {{ r.validFrom | date:'dd/MM/yyyy' }}</div>
               </div>
               <div class="col-cell col-price font-bold">{{ formatPrice(r.basePrice) }}</div>
@@ -72,6 +72,9 @@
                 {{ r.approvalStatus }}
               </div>
               <div class="col-cell col-actions">
+                @if (r.approvalStatus !== 'RETIRED') {
+                  <button class="status-action-button edit-rule-button" type="button" [disabled]="isSaving" (click)="openEditModal(r)">Sửa</button>
+                }
                 @if (r.approvalStatus === 'DRAFT' || r.approvalStatus === 'PENDING') {
                   <button class="status-action-button" type="button" [disabled]="statusBusy.has(r.priceRuleId)" (click)="applyPriceRuleStatus(r)">
                     {{ statusBusy.has(r.priceRuleId) ? 'Đang lưu...' : 'Duyệt & áp dụng' }}
@@ -124,13 +127,13 @@
     </div>
   </div>
 
-  <!-- MODAL: Tạo Quy Tắc Giá Mới -->
+  <!-- MODAL: Tạo hoặc sửa quy tắc giá -->
   @if (isModalOpen) {
     <div class="modal-backdrop" (click)="closeCreateModal()">
       <div class="modal-card" (click)="$event.stopPropagation()">
         <div class="modal-header">
           <div>
-            <h2 class="modal-title">Tạo quy tắc giá vé mới</h2>
+            <h2 class="modal-title">{{ editingRuleId === null ? 'Tạo quy tắc giá vé mới' : 'Chỉnh sửa quy tắc giá vé' }}</h2>
             <p class="modal-subtitle">Áp dụng theo phim, loại suất chiếu, ghế, rạp/phòng và thời gian</p>
           </div>
           <button class="btn-close" (click)="closeCreateModal()" type="button">✕</button>
@@ -139,12 +142,17 @@
         @if (saveError) {
           <div class="alert-box error">{{ saveError }}</div>
         }
+        @if (editingApprovalStatus === 'APPROVED') {
+          <div class="alert-box warning">Quy tắc đang được áp dụng. Lưu thay đổi sẽ cập nhật giá ngay cho các lượt tải giá tiếp theo.</div>
+        } @else if (editingApprovalStatus === 'REJECTED') {
+          <div class="alert-box warning">Sau khi chỉnh sửa, quy tắc sẽ trở về trạng thái bản nháp để duyệt lại.</div>
+        }
 
         <form (ngSubmit)="submitCreateRule()" class="modal-form">
           <div class="form-grid">
             <div class="form-group full-width">
               <label>Mã quy tắc bảng giá (*)</label>
-              <input type="text" [(ngModel)]="newRule.ruleCode" name="ruleCode" class="form-input" placeholder="VD: PR-STD-WEEKEND-01" required />
+              <input type="text" [(ngModel)]="newRule.ruleCode" name="ruleCode" class="form-input" placeholder="VD: PR-STD-WEEKEND-01" [readonly]="editingRuleId !== null" required />
             </div>
 
             <div class="form-group">
@@ -188,18 +196,25 @@
               <small>Để chọn loại phòng thuộc riêng từng chuỗi, hãy chọn một rạp trước.</small>
             </div>
 
-            <div class="form-group">
-              <label>Thứ trong tuần áp dụng</label>
-              <select [(ngModel)]="newRule.weekdayNo" name="weekdayNo" class="form-select">
-                <option [ngValue]="null">Tất cả các ngày trong tuần</option>
-                <option [value]="1">Thứ Hai</option>
-                <option [value]="2">Thứ Ba</option>
-                <option [value]="3">Thứ Tư</option>
-                <option [value]="4">Thứ Năm</option>
-                <option [value]="5">Thứ Sáu</option>
-                <option [value]="6">Thứ Bảy (Cuối tuần)</option>
-                <option [value]="7">Chủ Nhật (Cuối tuần)</option>
-              </select>
+            <div class="form-group full-width weekday-field">
+              <div class="weekday-field-heading">
+                <label>Thứ trong tuần áp dụng</label>
+                <button class="weekday-select-all" type="button" (click)="selectAllWeekdays()">Chọn tất cả</button>
+              </div>
+              <div class="weekday-picker">
+                @for (day of weekdayOptions; track day.value) {
+                  <label class="weekday-chip" [class.selected]="isWeekdaySelected(day.value)">
+                    <input
+                      type="checkbox"
+                      [checked]="isWeekdaySelected(day.value)"
+                      [disabled]="newRule.weekdayNos.length === 1 && isWeekdaySelected(day.value)"
+                      (change)="setWeekdaySelected(day.value, $any($event.target).checked)"
+                    />
+                    <span>{{ day.label }}</span>
+                  </label>
+                }
+              </div>
+              <small>Chọn một hoặc nhiều ngày. Giá vé chỉ áp dụng vào những ngày đã chọn.</small>
             </div>
 
             <div class="form-group">
@@ -210,6 +225,12 @@
             <div class="form-group">
               <label>Hiệu lực từ ngày (*)</label>
               <input type="date" [(ngModel)]="newRule.validFrom" name="validFrom" class="form-input" required />
+            </div>
+
+            <div class="form-group">
+              <label>Hiệu lực đến ngày</label>
+              <input type="date" [(ngModel)]="newRule.validTo" name="validTo" class="form-input" />
+              <small>Để trống nếu không đặt ngày kết thúc.</small>
             </div>
 
             <div class="form-group">
@@ -230,11 +251,37 @@
           <div class="modal-footer">
             <button type="button" class="btn-cancel" (click)="closeCreateModal()">Hủy bỏ</button>
             <button type="submit" class="btn-save" [disabled]="isSaving">
-              {{ isSaving ? 'Đang lưu...' : 'Xác nhận tạo quy tắc giá' }}
+              {{ isSaving ? 'Đang lưu...' : editingRuleId === null ? 'Xác nhận tạo quy tắc giá' : 'Lưu thay đổi' }}
             </button>
           </div>
         </form>
       </div>
+    </div>
+  }
+
+  @if (confirmationDialog) {
+    <div class="confirmation-backdrop" (click)="cancelConfirmation()">
+      <section
+        class="confirmation-dialog"
+        [class.danger]="confirmationDialog.tone === 'danger'"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="pricing-confirmation-title"
+        aria-describedby="pricing-confirmation-message"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="confirmation-icon" aria-hidden="true">!</div>
+        <div class="confirmation-copy">
+          <h2 id="pricing-confirmation-title">{{ confirmationDialog.title }}</h2>
+          <p id="pricing-confirmation-message">{{ confirmationDialog.message }}</p>
+        </div>
+        <div class="confirmation-actions">
+          <button class="confirmation-cancel" type="button" (click)="cancelConfirmation()">Hủy</button>
+          <button class="confirmation-submit" type="button" (click)="confirmPendingAction()">
+            {{ confirmationDialog.confirmLabel }}
+          </button>
+        </div>
+      </section>
     </div>
   }
 </div>

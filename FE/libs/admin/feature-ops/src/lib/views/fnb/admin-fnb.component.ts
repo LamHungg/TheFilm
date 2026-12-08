@@ -51,6 +51,8 @@ export class AdminFnbComponent implements OnInit {
   saving = false;
   errorMessage = '';
   noticeMessage = '';
+  createImagePreviewError = false;
+  editImagePreviewError = false;
   modal: FnbModal = null;
   editingProduct: FnbProductDto | null = null;
 
@@ -152,6 +154,7 @@ export class AdminFnbComponent implements OnInit {
     this.errorMessage = '';
     this.noticeMessage = '';
     this.createForm = this.emptyCreateForm();
+    this.createImagePreviewError = false;
     this.createForm.categoryId = this.categories[0]?.categoryId ?? 0;
     this.modal = 'create';
   }
@@ -162,11 +165,13 @@ export class AdminFnbComponent implements OnInit {
     this.editingProduct = product;
     this.editForm = {
       productName: product.productName,
+      imageUrl: product.imageUrl ?? '',
       categoryId: product.categoryId,
       unitPrice: product.unitPrice ?? 0,
       lowStockThreshold: product.lowStockThreshold,
       status: product.status,
     };
+    this.editImagePreviewError = false;
     this.modal = 'edit';
   }
 
@@ -194,6 +199,7 @@ export class AdminFnbComponent implements OnInit {
       ...this.createForm,
       productCode: this.createForm.productCode.trim().toUpperCase(),
       productName: this.createForm.productName.trim(),
+      imageUrl: this.createForm.imageUrl?.trim() || null,
       unitCode: this.createForm.unitCode.trim().toUpperCase(),
       unitPrice: Number(this.createForm.unitPrice),
       lowStockThreshold: Number(this.createForm.lowStockThreshold),
@@ -213,6 +219,7 @@ export class AdminFnbComponent implements OnInit {
     this.adminOps.updateFnbProduct(this.selectedCinemaId, this.editingProduct.productId, {
       ...this.editForm,
       productName: this.editForm.productName.trim(),
+      imageUrl: this.editForm.imageUrl?.trim() || null,
       unitPrice: Number(this.editForm.unitPrice),
       lowStockThreshold: Number(this.editForm.lowStockThreshold),
     }).subscribe({
@@ -288,11 +295,12 @@ export class AdminFnbComponent implements OnInit {
     return {
       productCode: '', productName: '', categoryId: 0, productType: 'ITEM', unitCode: 'PHAN',
       unitPrice: 0, lowStockThreshold: 10, initialStock: 0, trackInventory: true,
+      imageUrl: '',
     };
   }
 
   private emptyEditForm(): FnbProductUpdateRequest {
-    return { productName: '', categoryId: 0, unitPrice: 0, lowStockThreshold: 10, status: 'ACTIVE' };
+    return { productName: '', categoryId: 0, unitPrice: 0, lowStockThreshold: 10, status: 'ACTIVE', imageUrl: '' };
   }
 
   private emptyStockForm(): FnbInventoryMovementRequest {

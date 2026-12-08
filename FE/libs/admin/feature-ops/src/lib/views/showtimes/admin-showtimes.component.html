@@ -47,8 +47,13 @@
     </div>
 
     <div class="ctrl-group">
-      <span class="ctrl-label">Loại phòng</span>
-      <div class="ctrl-select-mock">Tất cả loại phòng ({{ rooms.length }} phòng)</div>
+      <label class="ctrl-label" for="schedule-room-filter">Phòng chiếu</label>
+      <select id="schedule-room-filter" class="ctrl-select-native" [(ngModel)]="roomFilterId">
+        <option [ngValue]="'all'">Tất cả phòng ({{ rooms.length }} phòng)</option>
+        @for (room of rooms; track room.roomId) {
+          <option [ngValue]="room.roomId">{{ room.roomName }} ({{ room.roomCode }})</option>
+        }
+      </select>
     </div>
 
     <div class="ctrl-group date-filter-group">
@@ -104,43 +109,51 @@
     }
 
     <div class="timeline-rows-container">
-      @for (row of roomsTimeline; track row.roomId) {
-        <div class="timeline-row">
-          <div class="room-col">
-            <span class="room-name">{{ row.roomName }}</span>
-            <span class="room-type-tag">{{ row.roomTypeName || 'Standard' }}</span>
-          </div>
-
-          <div class="shows-stream">
-            @if (getVisibleShows(row.shows).length === 0) {
+      @for (row of getFilteredRoomsTimeline(); track row.roomId) {
+        @if (getVisibleShows(row.shows).length === 0) {
+          <div class="timeline-row">
+            <div class="room-col">
+              <span class="room-name">{{ row.roomName }}</span>
+              <span class="room-type-tag">{{ row.roomTypeName || 'Standard' }}</span>
+            </div>
+            <div class="shows-stream">
               <div class="no-shows-text">Chưa có suất chiếu trong khoảng ngày đã chọn</div>
-            }
-            @for (show of getVisibleShows(row.shows); track show.screeningId) {
-              <div class="show-block" [class.cancelled]="show.status === 'CANCELLED'">
-                <div class="show-badge-row">
-                  <span class="show-time">{{ show.time }}</span>
-                  <span class="format-badge">{{ show.format }}</span>
-                </div>
-                <div class="show-movie" [title]="show.movie">{{ show.movie }}</div>
-                <div class="show-occupancy">Loại: {{ show.type }} · Trạng thái: {{ show.status }}</div>
-                <button class="show-details-button" type="button" (click)="openScreeningDetails(show.screeningId)">
-                  Xem chi tiết
-                </button>
-                @if (show.status === 'SCHEDULED') {
-                  <button class="publish-screening-button" type="button" [disabled]="publishingScreeningIds.has(show.screeningId)" (click)="publishScreening(show.screeningId)">
-                    {{ publishingScreeningIds.has(show.screeningId) ? 'Đang công bố...' : 'Công bố mở bán' }}
-                  </button>
-                }
-                @if (publishErrors[show.screeningId]) {
-                  <small class="publish-screening-error" role="alert">{{ publishErrors[show.screeningId] }}</small>
-                }
-                @if (publishSuccesses[show.screeningId]) {
-                  <small class="publish-screening-success" role="status">{{ publishSuccesses[show.screeningId] }}</small>
-                }
-              </div>
-            }
+            </div>
           </div>
-        </div>
+        } @else {
+          @for (show of getVisibleShows(row.shows); track show.screeningId) {
+            <div class="timeline-row">
+              <div class="room-col">
+                <span class="room-name">{{ row.roomName }}</span>
+                <span class="room-type-tag">{{ row.roomTypeName || 'Standard' }}</span>
+              </div>
+              <div class="shows-stream">
+                <div class="show-block" [class.cancelled]="show.status === 'CANCELLED'">
+                  <div class="show-badge-row">
+                    <span class="show-time">{{ show.time }}</span>
+                    <span class="format-badge">{{ show.format }}</span>
+                  </div>
+                  <div class="show-movie" [title]="show.movie">{{ show.movie }}</div>
+                  <div class="show-occupancy">Loại: {{ show.type }} · Trạng thái: {{ show.status }}</div>
+                  <button class="show-details-button" type="button" (click)="openScreeningDetails(show.screeningId)">
+                    Xem chi tiết
+                  </button>
+                  @if (show.status === 'SCHEDULED') {
+                    <button class="publish-screening-button" type="button" [disabled]="publishingScreeningIds.has(show.screeningId)" (click)="publishScreening(show.screeningId)">
+                      {{ publishingScreeningIds.has(show.screeningId) ? 'Đang công bố...' : 'Công bố mở bán' }}
+                    </button>
+                  }
+                  @if (publishErrors[show.screeningId]) {
+                    <small class="publish-screening-error" role="alert">{{ publishErrors[show.screeningId] }}</small>
+                  }
+                  @if (publishSuccesses[show.screeningId]) {
+                    <small class="publish-screening-success" role="status">{{ publishSuccesses[show.screeningId] }}</small>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        }
       }
     </div>
   </div>
@@ -158,7 +171,7 @@
         </div>
 
         @if (createError) {
-          <div class="alert-box error">{{ createError }}</div>
+          <div class="alert-box error" role="alert" aria-live="assertive">{{ createError }}</div>
         }
 
         <form (ngSubmit)="submitCreateScreening()" class="modal-form">
@@ -250,7 +263,7 @@
                   </section>
                 }
               </div>
-              <small class="field-hint">Chọn ngày trên lịch; mỗi ngày có giờ chiếu riêng. Tối đa 31 ngày mỗi lần.</small>
+              <small class="field-hint">Chọn ngày trên lịch; mỗi ngày có giờ chiếu riêng. Hệ thống kiểm tra trùng lịch phòng khi tạo suất. Tối đa 31 ngày mỗi lần.</small>
             </div>
 
             <div class="screening-schedule-list full-width" aria-live="polite">
@@ -259,8 +272,12 @@
                   <span class="screening-schedule-date">{{ formatScreeningDate(screening.date) }}</span>
                   <label>
                     <span>Giờ chiếu</span>
-                    <input type="time" [(ngModel)]="screening.startTime" [name]="'screening-time-' + screening.date" class="form-input" [min]="minimumTimeForDate(screening.date)" required />
+                    <thefilm-date-time-picker mode="time" [compact]="true" [(ngModel)]="screening.startTime" [name]="'screening-time-' + screening.date" [minTime]="minimumTimeForDate(screening.date)" required />
                   </label>
+                  <div class="screening-schedule-end">
+                    <span>Kết thúc</span>
+                    <strong>{{ screeningEndTime(screening) }}</strong>
+                  </div>
                   <button type="button" class="screening-schedule-remove" (click)="removeScreeningDate(screening.date)" [attr.aria-label]="'Bỏ ngày ' + formatScreeningDate(screening.date)">×</button>
                 </div>
               }
@@ -275,7 +292,7 @@
           <div class="modal-footer">
             <button type="button" class="btn-cancel" (click)="closeCreateModal()">Hủy bỏ</button>
             <button type="submit" class="btn-save" [disabled]="isCreating || isLoadingVersions || !hasSelectedActiveVersion() || films.length === 0">
-              {{ isCreating ? 'Đang lưu...' : 'Xác nhận tạo suất chiếu' }}
+              {{ isCreating ? 'Đang tạo suất...' : 'Xác nhận tạo suất chiếu' }}
             </button>
           </div>
         </form>
@@ -300,10 +317,14 @@
               <div class="alert-box error" role="alert">{{ screeningEditError }}</div>
             }
             <div class="screening-edit-grid">
-              <label class="full-width">
+              <label>
                 <span>Ngày và giờ bắt đầu (*)</span>
-                <input type="datetime-local" [(ngModel)]="screeningEditForm.startsAt" name="editStartsAt" required />
+                <thefilm-date-time-picker [(ngModel)]="screeningEditForm.startsAt" name="editStartsAt" required />
               </label>
+              <div class="screening-edit-end-time">
+                <span>Ngày và giờ kết thúc (tự tính)</span>
+                <output>{{ editedScreeningEndTime }}</output>
+              </div>
               <label>
                 <span>Loại suất chiếu (*)</span>
                 <select [(ngModel)]="screeningEditForm.screeningTypeCode" name="editScreeningTypeCode" required>

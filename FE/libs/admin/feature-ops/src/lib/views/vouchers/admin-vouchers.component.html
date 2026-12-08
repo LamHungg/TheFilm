@@ -84,14 +84,9 @@
                 <td colspan="7">
                   <div class="codes-panel">
                     <div class="codes-heading">
-                      <div><strong>Mã của {{ campaign.campaignCode }}</strong><span>Mã ở trạng thái hoạt động mới áp dụng được tại bước thanh toán.</span></div>
+                      <div><strong>Mã của {{ campaign.campaignCode }}</strong><span>Mỗi mã chỉ dùng được một lần. Các mã đã phát hành trước đây vẫn được giữ nguyên.</span></div>
                       @if (voucherLoading.has(campaign.campaignId)) { <span class="loading-tag">Đang tải mã...</span> }
                     </div>
-                    <form class="issue-form" (ngSubmit)="addCodes(campaign)">
-                      <label>Tiền tố mã<input [(ngModel)]="voucherPrefixes[campaign.campaignId]" name="prefix-{{ campaign.campaignId }}" required maxlength="60" /></label>
-                      <label>Số lượng<input type="number" [(ngModel)]="voucherQuantities[campaign.campaignId]" name="quantity-{{ campaign.campaignId }}" min="1" max="5000" required /></label>
-                      <button class="btn-secondary" type="submit" [disabled]="voucherSaving.has(campaign.campaignId)">{{ voucherSaving.has(campaign.campaignId) ? 'Đang phát hành...' : 'Phát hành thêm mã' }}</button>
-                    </form>
                     <div class="voucher-code-list">
                       @for (voucher of voucherRows[campaign.campaignId] || []; track voucher.voucherId) {
                         <div class="voucher-code-item">
@@ -118,7 +113,7 @@
     <div class="voucher-modal-backdrop" (click)="closeModal()">
       <section class="voucher-modal" role="dialog" aria-modal="true" aria-labelledby="voucher-modal-title" (click)="$event.stopPropagation()">
         <header class="modal-heading">
-          <div><h2 id="voucher-modal-title">{{ editing ? 'Chỉnh sửa chiến dịch' : 'Tạo chiến dịch voucher' }}</h2><p>Thiết lập mức giảm, ngân sách và số mã phát hành.</p></div>
+          <div><h2 id="voucher-modal-title">{{ editing ? 'Chỉnh sửa chiến dịch' : 'Tạo chiến dịch voucher' }}</h2><p>Thiết lập mức giảm, ngân sách và thời hạn voucher.</p></div>
           <button type="button" class="close-button" aria-label="Đóng" (click)="closeModal()">×</button>
         </header>
         @if (error) { <div class="voucher-alert error" role="alert">{{ error }}</div> }
@@ -143,14 +138,13 @@
           <label>Ngân sách chiến dịch (₫)<span class="field-help">Tổng tiền ưu đãi tối đa cho toàn chiến dịch; để trống nếu không giới hạn.</span><input type="text" inputmode="numeric" [value]="moneyInput(form.budgetAmount)" (input)="onMoneyInput('budgetAmount', $event)" placeholder="Không giới hạn" /></label>
           <label>Tổng lượt dùng<input type="number" [(ngModel)]="form.usageLimit" name="usageLimit" min="1" placeholder="Không giới hạn" /></label>
           <label>Lượt / khách<input type="number" [(ngModel)]="form.perCustomerLimit" name="perCustomerLimit" min="1" placeholder="Không giới hạn" /></label>
-          <label>Bắt đầu *<input type="datetime-local" [(ngModel)]="form.validFrom" name="validFrom" required /></label>
-          <label>Kết thúc *<input type="datetime-local" [(ngModel)]="form.validTo" name="validTo" required /></label>
+          <label>Bắt đầu *<thefilm-date-time-picker [(ngModel)]="form.validFrom" name="validFrom" required /></label>
+          <label>Kết thúc *<thefilm-date-time-picker [(ngModel)]="form.validTo" name="validTo" required /></label>
           <label class="wide">Tiền tố voucher *<input [(ngModel)]="form.voucherPrefix" name="voucherPrefix" [readonly]="!!editing" required maxlength="60" placeholder="Ví dụ: THEFILM-T12" /></label>
-          @if (!editing) { <label>Số mã phát hành<input type="number" [(ngModel)]="form.voucherCount" name="voucherCount" min="1" max="5000" required /></label> }
           <label class="stack-option"><input type="checkbox" [(ngModel)]="form.stackable" name="stackable" /> Cho phép cộng dồn với ưu đãi khác</label>
           <footer class="modal-actions">
             <button type="button" class="btn-secondary" [disabled]="saving" (click)="closeModal()">Hủy</button>
-            <button type="submit" class="btn-primary-action" [disabled]="saving">{{ saving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Tạo chiến dịch và phát hành mã' }}</button>
+            <button type="submit" class="btn-primary-action" [disabled]="saving">{{ saving ? 'Đang lưu...' : editing ? 'Lưu thay đổi' : 'Tạo chiến dịch và một mã voucher' }}</button>
           </footer>
         </form>
       </section>

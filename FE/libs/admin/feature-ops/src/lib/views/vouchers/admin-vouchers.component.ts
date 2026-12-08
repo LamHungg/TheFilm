@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DateTimePickerComponent } from '@the-film/shared/ui';
 import {
   AdminOpsService,
   VoucherCampaignDto,
@@ -22,13 +23,12 @@ type CampaignForm = {
   validTo: string;
   stackable: boolean;
   voucherPrefix: string;
-  voucherCount: number;
 };
 
 @Component({
   selector: 'thefilm-admin-vouchers',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DateTimePickerComponent],
   templateUrl: './admin-vouchers.component.html',
   styleUrl: './admin-vouchers.component.scss',
 })
@@ -49,9 +49,6 @@ export class AdminVouchersComponent implements OnInit {
   openCampaignId: number | null = null;
   voucherRows: Record<number, VoucherCodeDto[]> = {};
   voucherLoading = new Set<number>();
-  voucherSaving = new Set<number>();
-  voucherPrefixes: Record<number, string> = {};
-  voucherQuantities: Record<number, number> = {};
 
   form: CampaignForm = this.emptyForm();
 
@@ -99,7 +96,6 @@ export class AdminVouchersComponent implements OnInit {
       validTo: this.toLocalInput(campaign.validTo),
       stackable: campaign.stackable,
       voucherPrefix: campaign.campaignCode,
-      voucherCount: 1,
     };
     this.error = '';
     this.isModalOpen = true;
@@ -127,10 +123,10 @@ export class AdminVouchersComponent implements OnInit {
       const request: VoucherCampaignRequest = {
         ...this.toUpdateRequest(),
         voucherPrefix: this.form.voucherPrefix.trim().toUpperCase(),
-        voucherCount: Number(this.form.voucherCount),
+        voucherCount: 1,
       };
       this.adminOps.createVoucherCampaign(request).subscribe({
-        next: (created) => this.saved(created, 'Đã tạo chiến dịch và phát hành mã voucher.'),
+        next: (created) => this.saved(created, 'Đã tạo chiến dịch với một mã voucher dùng một lần.'),
         error: (error: unknown) => this.saveFailed(error),
       });
     }
@@ -195,8 +191,6 @@ export class AdminVouchersComponent implements OnInit {
       return;
     }
     this.openCampaignId = campaign.campaignId;
-    this.voucherPrefixes[campaign.campaignId] = campaign.campaignCode;
-    this.voucherQuantities[campaign.campaignId] = 10;
     if (!this.voucherRows[campaign.campaignId]) this.loadCodes(campaign.campaignId);
   }
 
@@ -211,29 +205,6 @@ export class AdminVouchersComponent implements OnInit {
       error: (error: unknown) => {
         this.voucherLoading.delete(campaignId);
         this.error = this.errorMessage(error, 'Không tải được danh sách mã voucher.');
-        this.cdr.markForCheck();
-      },
-    });
-  }
-
-  addCodes(campaign: VoucherCampaignDto): void {
-    const id = campaign.campaignId;
-    this.voucherSaving.add(id);
-    this.adminOps.addVoucherCodes(id, {
-      voucherPrefix: (this.voucherPrefixes[id] || campaign.campaignCode).trim().toUpperCase(),
-      quantity: Number(this.voucherQuantities[id]) || 0,
-    }).subscribe({
-      next: (codes) => {
-        this.voucherRows[id] = codes;
-        this.voucherSaving.delete(id);
-        this.campaigns = this.campaigns.map((item) => item.campaignId === id
-          ? { ...item, voucherCount: codes.length } : item);
-        this.message = `Đã phát hành ${codes.length} mã thuộc chiến dịch ${campaign.campaignCode}.`;
-        this.cdr.markForCheck();
-      },
-      error: (error: unknown) => {
-        this.voucherSaving.delete(id);
-        this.error = this.errorMessage(error, 'Không phát hành được mã voucher.');
         this.cdr.markForCheck();
       },
     });
@@ -311,7 +282,7 @@ export class AdminVouchersComponent implements OnInit {
     return {
       campaignName: '', discountType: 'PERCENT', discountValue: 10, minimumOrderAmount: null,
       maxDiscount: null, budgetAmount: null, usageLimit: null, perCustomerLimit: 1,
-      validFrom: start, validTo: end, stackable: false, voucherPrefix: '', voucherCount: 100,
+      validFrom: start, validTo: end, stackable: false, voucherPrefix: '',
     };
   }
 

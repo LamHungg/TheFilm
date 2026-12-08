@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -31,6 +31,15 @@ export class AdminPricingComponent implements OnInit {
   allRoomTypes: RoomTypeDto[] = [];
   seatTypes: SeatTypeDto[] = [];
   films: FilmAdminDto[] = [];
+  readonly weekdayOptions = [
+    { value: 1, label: 'Thứ Hai' },
+    { value: 2, label: 'Thứ Ba' },
+    { value: 3, label: 'Thứ Tư' },
+    { value: 4, label: 'Thứ Năm' },
+    { value: 5, label: 'Thứ Sáu' },
+    { value: 6, label: 'Thứ Bảy' },
+    { value: 7, label: 'Chủ nhật' },
+  ];
 
   tabs = [
     { label: 'Bảng giá chuẩn (Live API)', active: true },
@@ -42,6 +51,10 @@ export class AdminPricingComponent implements OnInit {
   isModalOpen = false;
   isSaving = false;
   saveError = '';
+  confirmationDialog: { title: string; message: string; confirmLabel: string; tone: 'primary' | 'danger' } | null = null;
+  private pendingConfirmationAction: (() => void) | null = null;
+  editingRuleId: number | null = null;
+  editingApprovalStatus = '';
   statusMessage = '';
   statusBusy = new Set<number>();
   statusErrors: Record<number, string> = {};
@@ -53,8 +66,9 @@ export class AdminPricingComponent implements OnInit {
     seatTypeId: number;
     filmId: number | null;
     screeningTypeCode: string;
-    weekdayNo: number | null;
+    weekdayNos: number[];
     validFrom: string;
+    validTo: string;
     basePrice: number;
     priorityNo: number;
   } = {
@@ -64,8 +78,9 @@ export class AdminPricingComponent implements OnInit {
     seatTypeId: 1,
     filmId: null,
     screeningTypeCode: 'STANDARD',
-    weekdayNo: null,
+    weekdayNos: [1, 2, 3, 4, 5, 6, 7],
     validFrom: new Date().toISOString().substring(0, 10),
+    validTo: '',
     basePrice: 90000,
     priorityNo: 10,
   };
@@ -135,10 +150,18 @@ export class AdminPricingComponent implements OnInit {
   applyPriceRuleStatus(rule: PriceRuleDto): void {
     const nextStatus = rule.approvalStatus === 'APPROVED' ? 'RETIRED' : 'APPROVED';
     if (!['DRAFT', 'PENDING', 'APPROVED'].includes(rule.approvalStatus) || this.statusBusy.has(rule.priceRuleId)) return;
-    const prompt = nextStatus === 'APPROVED'
-      ? `Duyệt và áp dụng quy tắc ${rule.ruleCode} với giá ${this.formatPrice(rule.basePrice)}? Giá này sẽ được dùng cho ghế thuộc phạm vi quy tắc.`
-      : `Ngừng áp dụng quy tắc giá ${rule.ruleCode}? Các lần tải giá tiếp theo sẽ không dùng quy tắc này.`;
-    if (!window.confirm(prompt)) return;
+    const approving = nextStatus === 'APPROVED';
+    this.requestConfirmation({
+      title: approving ? 'Duyệt quy tắc giá' : 'Ngừng áp dụng quy tắc giá',
+      message: approving
+        ? `Duyệt quy tắc ${rule.ruleCode} với giá ${this.formatPrice(rule.basePrice)}? Giá sẽ áp dụng cho ghế thuộc phạm vi quy tắc.`
+        : `Ngừng áp dụng quy tắc ${rule.ruleCode}? Các lần tải giá tiếp theo sẽ không dùng quy tắc này.`,
+      confirmLabel: approving ? 'Duyệt và áp dụng' : 'Ngừng áp dụng',
+      tone: approving ? 'primary' : 'danger',
+    }, () => this.changePriceRuleStatus(rule, nextStatus));
+  }
+
+  private changePriceRuleStatus(rule: PriceRuleDto, nextStatus: string): void {
 
     this.statusBusy.add(rule.priceRuleId);
     this.statusErrors[rule.priceRuleId] = '';
@@ -159,6 +182,30 @@ export class AdminPricingComponent implements OnInit {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  private requestConfirmation(
+    dialog: { title: string; message: string; confirmLabel: string; tone: 'primary' | 'danger' },
+    action: () => void,
+  ): void {
+    this.confirmationDialog = dialog;
+    this.pendingConfirmationAction = action;
+  }
+
+  cancelConfirmation(): void {
+    this.confirmationDialog = null;
+    this.pendingConfirmationAction = null;
+  }
+
+  confirmPendingAction(): void {
+    const action = this.pendingConfirmationAction;
+    this.cancelConfirmation();
+    action?.();
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.confirmationDialog) this.cancelConfirmation();
   }
 
   getSeatTypeName(id: number): string {
@@ -195,41 +242,111 @@ export class AdminPricingComponent implements OnInit {
     });
   }
 
-  getWeekdayLabel(day?: number): string {
-    if (!day) return 'Cả tuần (Thứ 2 - CN)';
-    const days = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
-    return days[day - 1] || `Ngày ${day}`;
+  getWeekdayLabel(days?: number[] | number | null): string {
+    if (typeof days === 'number') days = [days];
+    const selectedDays = days?.length ? [...days].sort((a, b) => a - b) : this.weekdayOptions.map((day) => day.value);
+    if (selectedDays.length === 7) return 'Cả tuần (Thứ Hai - Chủ nhật)';
+    return selectedDays
+      .map((day) => this.weekdayOptions.find((option) => option.value === day)?.label || `Ngày ${day}`)
+      .join(', ');
+  }
+
+  isWeekdaySelected(day: number): boolean {
+    return this.newRule.weekdayNos.includes(day);
+  }
+
+  setWeekdaySelected(day: number, checked: boolean): void {
+    const next = new Set(this.newRule.weekdayNos);
+    if (checked) next.add(day);
+    else if (next.size > 1) next.delete(day);
+    this.newRule.weekdayNos = [...next].sort((a, b) => a - b);
+  }
+
+  selectAllWeekdays(): void {
+    this.newRule.weekdayNos = this.weekdayOptions.map((day) => day.value);
   }
 
   formatPrice(price: number): string {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
   }
 
+  private toDateInput(value?: string): string {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
   openCreateModal(): void {
+    this.editingRuleId = null;
+    this.editingApprovalStatus = '';
     this.saveError = '';
     this.newRule.filmId = null;
+    this.newRule.weekdayNos = this.weekdayOptions.map((day) => day.value);
     const nextIdx = this.priceRules.length + 1;
     this.newRule.ruleCode = `PR-STD-V${nextIdx}`;
     this.newRule.basePrice = 85000;
     this.newRule.priorityNo = 10;
     this.newRule.validFrom = new Date().toISOString().substring(0, 10);
+    this.newRule.validTo = '';
     this.isModalOpen = true;
+  }
+
+  openEditModal(rule: PriceRuleDto): void {
+    if (rule.approvalStatus === 'RETIRED') return;
+    this.editingRuleId = rule.priceRuleId;
+    this.editingApprovalStatus = rule.approvalStatus;
+    this.saveError = '';
+    this.newRule = {
+      ruleCode: rule.ruleCode,
+      cinemaId: rule.cinemaId ?? null,
+      roomTypeId: rule.roomTypeId ?? null,
+      seatTypeId: rule.seatTypeId,
+      filmId: rule.filmId ?? null,
+      screeningTypeCode: rule.screeningTypeCode || 'STANDARD',
+      weekdayNos: rule.weekdayNos?.length
+        ? [...rule.weekdayNos]
+        : rule.weekdayNo ? [rule.weekdayNo] : this.weekdayOptions.map((day) => day.value),
+      validFrom: this.toDateInput(rule.validFrom),
+      validTo: this.toDateInput(rule.validTo),
+      basePrice: rule.basePrice,
+      priorityNo: rule.priorityNo,
+    };
+    this.isModalOpen = true;
+    if (this.newRule.cinemaId) this.loadRoomTypesForCinema(this.newRule.cinemaId);
   }
 
   closeCreateModal(): void {
     this.isModalOpen = false;
+    this.editingRuleId = null;
+    this.editingApprovalStatus = '';
   }
 
-  submitCreateRule(): void {
+  submitCreateRule(confirmed = false): void {
     if (!this.newRule.ruleCode.trim() || !this.newRule.basePrice) {
       this.saveError = 'Vui lòng nhập mã quy tắc và đơn giá hợp lệ.';
+      return;
+    }
+    if (this.editingApprovalStatus === 'APPROVED' && !confirmed) {
+      this.requestConfirmation({
+        title: 'Cập nhật quy tắc đang áp dụng?',
+        message: 'Lưu chỉnh sửa sẽ cập nhật giá ngay cho các lượt tải giá tiếp theo.',
+        confirmLabel: 'Lưu thay đổi',
+        tone: 'primary',
+      }, () => this.submitCreateRule(true));
       return;
     }
 
     this.isSaving = true;
     this.saveError = '';
+    const editingRuleId = this.editingRuleId;
+    const wasRejected = this.editingApprovalStatus === 'REJECTED';
 
     const validFromIso = new Date(`${this.newRule.validFrom}T00:00:00`).toISOString();
+    const validToIso = this.newRule.validTo ? new Date(`${this.newRule.validTo}T00:00:00`).toISOString() : undefined;
 
     const req: PriceRuleRequest = {
       ruleCode: this.newRule.ruleCode.trim(),
@@ -238,18 +355,28 @@ export class AdminPricingComponent implements OnInit {
       seatTypeId: Number(this.newRule.seatTypeId),
       filmId: this.newRule.filmId ? Number(this.newRule.filmId) : undefined,
       screeningTypeCode: this.newRule.screeningTypeCode || undefined,
-      weekdayNo: this.newRule.weekdayNo ? Number(this.newRule.weekdayNo) : undefined,
+      weekdayNos: [...this.newRule.weekdayNos],
       validFrom: validFromIso,
+      validTo: validToIso,
       basePrice: Number(this.newRule.basePrice),
       priorityNo: Number(this.newRule.priorityNo) || 1,
     };
 
-    this.adminOps.createPriceRule(req).subscribe({
+    const saveRequest = editingRuleId === null
+      ? this.adminOps.createPriceRule(req)
+      : this.adminOps.updatePriceRule(editingRuleId, req);
+    saveRequest.subscribe({
       next: (created) => {
         this.isSaving = false;
         if (created) {
         this.closeCreateModal();
-        this.statusMessage = `Đã tạo quy tắc ${created.ruleCode} ở trạng thái ${created.approvalStatus}. Duyệt quy tắc để áp dụng giá.`;
+        this.statusMessage = editingRuleId === null
+          ? `Đã tạo quy tắc ${created.ruleCode} ở trạng thái ${created.approvalStatus}. Duyệt quy tắc để áp dụng giá.`
+          : wasRejected
+            ? `Đã cập nhật quy tắc ${created.ruleCode} thành bản nháp. Hãy duyệt để áp dụng giá.`
+            : created.approvalStatus === 'APPROVED'
+              ? `Đã cập nhật quy tắc ${created.ruleCode}. Giá mới sẽ áp dụng cho các lượt tải giá tiếp theo.`
+              : `Đã cập nhật quy tắc ${created.ruleCode}.`;
         this.loadData();
         }
         this.cdr.markForCheck();

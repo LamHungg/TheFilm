@@ -1,48 +1,76 @@
 <div class="overview-view">
-  <!-- Page Header -->
   <header class="ops-page-header">
     <div class="header-left">
       <div class="breadcrumb-text">THEFILM &nbsp; / &nbsp; TỔNG QUAN</div>
       <h1 class="page-title">Tổng quan vận hành</h1>
-      <p class="page-desc">
-        Dữ liệu trong phạm vi rạp được phân quyền · Mọi thay đổi có lịch sử thao tác.
-      </p>
+      <p class="page-desc">Số liệu cập nhật theo rạp được phân quyền · {{ selectedCinemaName || 'Đang tải rạp...' }}</p>
     </div>
     <div class="header-right">
-      <button class="btn-primary-action" type="button">
-        Tạo báo cáo
+      <label class="cinema-filter">
+        <span>Rạp</span>
+        <select [value]="selectedCinemaId ?? ''" (change)="selectCinema(+$any($event.target).value)" aria-label="Chọn rạp">
+          @for (cinema of cinemas; track cinema.cinemaId) {
+            <option [value]="cinema.cinemaId">{{ cinema.cinemaName }}</option>
+          }
+        </select>
+      </label>
+      <button class="btn-secondary-action" type="button" (click)="loadOverview()" [disabled]="loading">Tải lại</button>
+      <button class="btn-primary-action" type="button" (click)="downloadReport()" [disabled]="!overview">
+        Tải báo cáo CSV
       </button>
     </div>
   </header>
 
-  <!-- 4 KPI Cards Grid -->
-  <section class="kpi-grid">
-    @for (kpi of kpis; track kpi.label) {
-      <div class="kpi-card">
-        <span class="kpi-label">{{ kpi.label }}</span>
-        <span class="kpi-value">{{ kpi.value }}</span>
-        <span class="kpi-delta">{{ kpi.delta }}</span>
+  @if (errorMessage) {
+    <section class="overview-error" role="alert">
+      <span>{{ errorMessage }}</span>
+      <button type="button" (click)="loadOverview()">Thử lại</button>
+    </section>
+  }
+
+  <section class="kpi-section" aria-label="Chỉ số vận hành">
+    <div class="kpi-section-header">
+      <h2>Chỉ số vận hành</h2>
+      <div class="period-tabs" role="group" aria-label="Khoảng thời gian">
+        @for (period of periods; track period.value) {
+          <button type="button" [class.is-active]="selectedPeriod === period.value"
+            [attr.aria-pressed]="selectedPeriod === period.value" (click)="selectPeriod(period.value)">
+            {{ period.label }}
+          </button>
+        }
       </div>
-    }
+    </div>
+    <div class="kpi-grid">
+      @for (kpi of kpis; track kpi.label) {
+        <div class="kpi-card" [class.is-loading]="loading">
+          <span class="kpi-label">{{ kpi.label }}</span>
+          <span class="kpi-value">{{ loading ? '—' : kpi.value }}</span>
+          <span class="kpi-delta">{{ kpi.detail }}</span>
+        </div>
+      }
+    </div>
   </section>
 
-  <!-- Operation Alert Banner -->
-  <section class="operation-alert-banner">
-    <span class="alert-text">
-      3 suất cần xác nhận thiết bị · 2 hóa đơn giả lập đang timeout · 1 ca chưa chốt
-    </span>
-  </section>
+  @if (!loading && overview && overview.screeningsAwaitingPublication > 0) {
+    <section class="operation-alert-banner" role="status">
+      <span class="alert-icon">!</span>
+      <span class="alert-text">
+        Có {{ formatNumber(overview.screeningsAwaitingPublication) }} suất đã xếp lịch nhưng chưa công bố.
+      </span>
+      <a routerLink="/admin/showtimes">Mở lịch chiếu</a>
+    </section>
+  }
 
-  <!-- Two Column Content Grid: Schedule & Tasks -->
   <div class="ops-middle-layout">
-    <!-- Left Column: Lịch điều hành (Schedule) -->
-    <div class="ops-schedule-card">
+    <section class="ops-schedule-card">
       <div class="card-header">
-        <h2 class="card-title">Lịch vận hành hôm nay</h2>
-        <div class="date-badge">01/11/2026</div>
+        <div>
+          <h2 class="card-title">Lịch vận hành hôm nay</h2>
+          <p class="card-subtitle">{{ todayLabel }} · {{ selectedCinemaName }}</p>
+        </div>
+        <a class="card-action" routerLink="/admin/showtimes">Quản lý lịch chiếu</a>
       </div>
 
-      <!-- Schedule Table -->
       <div class="schedule-table-wrap">
         <div class="table-header-row">
           <div class="col-head col-movie">GIỜ / PHIM</div>
@@ -50,61 +78,84 @@
           <div class="col-head col-seats">GHẾ ĐÃ BÁN</div>
           <div class="col-head col-status">TRẠNG THÁI</div>
         </div>
-
         <div class="table-body">
-          @for (item of showtimes; track item.timeMovie) {
-            <div class="table-data-row">
-              <div class="col-cell col-movie">{{ item.timeMovie }}</div>
-              <div class="col-cell col-room">{{ item.room }}</div>
-              <div class="col-cell col-seats">{{ item.seats }}</div>
-              <div
-                class="col-cell col-status"
-                [class.text-green]="item.isGreen"
-              >
-                {{ item.status }}
-              </div>
+          @if (loading) {
+            <div class="table-message">Đang tải lịch chiếu...</div>
+          } @else if (showtimes.length === 0) {
+            <div class="table-message">
+              <strong>Hôm nay chưa có suất chiếu</strong>
+              <span>Lịch chiếu sẽ xuất hiện ở đây sau khi được tạo cho rạp này.</span>
             </div>
+          } @else {
+            @for (item of showtimes; track item.screeningId) {
+              <div class="table-data-row">
+                <div class="col-cell col-movie">
+                  <strong>{{ item.time }}</strong>
+                  <span>{{ item.filmTitle }}</span>
+                </div>
+                <div class="col-cell col-room">{{ item.roomName }}</div>
+                <div class="col-cell col-seats">{{ item.soldSeats }} / {{ item.totalSeats }}</div>
+                <div class="col-cell col-status" [class.text-green]="item.status === 'ON_SALE'">
+                  {{ statusLabel(item.status) }}
+                </div>
+              </div>
+            }
           }
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- Right Column: Việc cần xử lý (Tasks) -->
-    <div class="ops-tasks-card">
+    <section class="ops-tasks-card">
       <div class="card-header">
-        <h2 class="card-title">Hàng đợi nghiệp vụ</h2>
+        <div>
+          <h2 class="card-title">Việc cần xử lý</h2>
+          <p class="card-subtitle">Từ trạng thái dữ liệu hiện tại</p>
+        </div>
       </div>
-
-      <div class="tasks-list">
-        @for (task of tasks; track task.title) {
-          <div class="task-row">
-            <div class="task-content">
-              <span class="task-title">{{ task.title }}</span>
-              <span class="task-sub">{{ task.sub }}</span>
-            </div>
-            <div class="task-badge-open">
-              {{ task.status }}
-            </div>
-          </div>
-        }
-      </div>
-    </div>
-  </div>
-
-  <!-- Bottom Panel: Hiệu quả theo rạp (Bar Chart) -->
-  <section class="ops-chart-card">
-    <h2 class="chart-title">Doanh thu theo rạp · 7 ngày</h2>
-    <div class="chart-bars-container">
-      @for (item of chartDays; track item.day) {
-        <div class="chart-col">
-          <div
-            class="chart-bar"
-            [style.height.px]="item.height"
-            [style.background-color]="item.color"
-          ></div>
-          <span class="chart-day-label">{{ item.day }}</span>
+      @if (loading) {
+        <div class="tasks-empty">Đang kiểm tra các mục cần xử lý...</div>
+      } @else if (tasks.length === 0) {
+        <div class="tasks-empty">
+          <span class="tasks-empty-icon">✓</span>
+          <strong>Không có việc đang chờ</strong>
+          <span>Các suất chiếu đã được công bố hoặc chưa có lịch mới.</span>
+        </div>
+      } @else {
+        <div class="tasks-list">
+          @for (task of tasks; track task.title) {
+            <a class="task-row" [routerLink]="task.link">
+              <span class="task-indicator"></span>
+              <span class="task-content">
+                <span class="task-title">{{ task.title }}</span>
+                <span class="task-sub">{{ task.sub }}</span>
+              </span>
+              <span class="task-badge-open">{{ task.status }}</span>
+            </a>
+          }
         </div>
       }
+    </section>
+  </div>
+
+  <section class="ops-chart-card">
+    <div class="chart-header">
+      <div>
+        <h2 class="chart-title">Doanh thu theo ngày · 7 ngày gần nhất</h2>
+        <p class="card-subtitle">Đơn đã phát hành · {{ selectedCinemaName }}</p>
+      </div>
+      @if (chartDays.length > 0) {
+          <strong class="chart-total">{{ formatCurrency(sevenDayRevenue) }}</strong>
+      }
+    </div>
+    <div class="chart-bars-container" [class.chart-loading]="loading">
+      @for (item of chartDays; track item.date) {
+        <div class="chart-col" [title]="item.date + ': ' + formatCurrency(item.value)">
+          <span class="chart-value">{{ item.value > 0 ? formatCurrency(item.value) : '—' }}</span>
+          <div class="chart-bar" [style.height.px]="item.height"></div>
+          <span class="chart-day-label">{{ item.day }}<small>{{ item.date }}</small></span>
+        </div>
+      }
+      @if (loading) { <div class="chart-message">Đang tải doanh thu...</div> }
     </div>
   </section>
 </div>

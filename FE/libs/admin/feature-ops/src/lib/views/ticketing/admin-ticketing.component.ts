@@ -1,8 +1,9 @@
-import { ChangeDetectorRef, Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, catchError, forkJoin, of } from 'rxjs';
+import jsQR from 'jsqr';
 import {
   AdminOpsService,
   CinemaAdminDto,
@@ -26,13 +27,36 @@ type CounterPayMethod = 'CASH' | 'QR';
 export class AdminTicketingComponent implements OnInit, OnDestroy {
   private readonly adminOps = inject(AdminOpsService);
   private readonly cdr = inject(ChangeDetectorRef);
+  @ViewChild('filmSearchInput') private filmSearchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('qrVideo') private qrVideoRef?: ElementRef<HTMLVideoElement>;
 
   activeTab = 0;
+  cameraActive = false;
+  cameraError = '';
+  cameraStatus = '';
+  lastScanMode: 'VALIDATE' | 'SCAN' = 'SCAN';
+  recentScans: Array<{
+    at: string;
+    mode: 'VALIDATE' | 'SCAN';
+    result: string;
+    ticketNumber?: string;
+    filmTitle?: string;
+    seatLabel?: string;
+    message: string;
+  }> = [];
+  private mediaStream: MediaStream | null = null;
+  private qrPollTimer: ReturnType<typeof setInterval> | null = null;
+  private lastDecodedQr = '';
+  private lastDecodedAt = 0;
   cinemas: CinemaAdminDto[] = [];
   selectedCinemaId: number | null = null;
   screenings: ScreeningAdminDto[] = [];
   seats: ScreeningSeatDto[] = [];
   selectedFilmId: number | null = null;
+  filmMenuOpen = false;
+  filmSearchQuery = '';
+  filmPosterErrors = new Set<number>();
+  filmPosters = new Map<number, string>();
   selectedScreeningId: number | null = null;
   selectedSeats = new Set<number>();
   fnbProducts: FnbProductDto[] = [];
@@ -45,6 +69,7 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
   private seatVersion = 0;
   private readonly holdExpiries = new Map<number, number>();
   paymentMethod: CounterPayMethod = 'CASH';
+  memberPhone = '';
   cashReceived = 0;
   cashReceivedText = '';
   pendingQrSale: CounterSaleResponse | null = null;
@@ -77,6 +102,7 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.seatPollTimer) clearInterval(this.seatPollTimer);
     this.stopCounterPaymentPolling();
+    this.stopCamera();
     this.releaseSelection();
   }
 
@@ -155,11 +181,67 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
       Date.parse(screening.startsAt) > now && screening.status === 'ON_SALE');
   }
 
-  get filmsForSale(): Array<{ filmId: number; titleLocal: string }> {
+  get filmsForSale(): Array<{ filmId: number; titleLocal: string; posterUri: string | null }> {
     const available = this.screenings.filter((screening) =>
       Date.parse(screening.startsAt) > Date.now() && screening.status === 'ON_SALE');
     return [...new Map(available.map((screening) => [screening.filmId,
-      { filmId: screening.filmId, titleLocal: screening.filmTitle || `Phim #${screening.filmId}` }])).values()];
+      { filmId: screening.filmId, titleLocal: screening.filmTitle || `Phim #${screening.filmId}`,
+        posterUri: screening.posterUri || this.filmPosters.get(screening.filmId) || null }])).values()];
+  }
+
+  get selectedFilm(): { filmId: number; titleLocal: string; posterUri: string | null } | null {
+    return this.filmsForSale.find((film) => film.filmId === this.selectedFilmId) ?? null;
+  }
+
+  get filmPickerDisabled(): boolean {
+    return this.loadingCinemas || this.loadingCatalog || this.seatBusy || !!this.pendingQrSale || !this.filmsForSale.length;
+  }
+
+  get filteredFilmsForSale(): Array<{ filmId: number; titleLocal: string; posterUri: string | null }> {
+    const query = this.filmSearchQuery.trim().toLocaleLowerCase();
+    return query
+      ? this.filmsForSale.filter((film) => film.titleLocal.toLocaleLowerCase().includes(query))
+      : this.filmsForSale;
+  }
+
+  toggleFilmMenu(): void {
+    if (this.filmPickerDisabled) return;
+    this.filmMenuOpen = !this.filmMenuOpen;
+    this.filmSearchQuery = '';
+    if (this.filmMenuOpen) setTimeout(() => this.filmSearchInput?.nativeElement.focus());
+  }
+
+  chooseFilm(filmId: number): void {
+    this.filmMenuOpen = false;
+    this.filmSearchQuery = '';
+    this.onFilmChange(filmId);
+  }
+
+  onFilmSearch(event: Event): void {
+    this.filmSearchQuery = (event.target as HTMLInputElement).value;
+  }
+
+  onFilmSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && this.filteredFilmsForSale.length) {
+      event.preventDefault();
+      this.chooseFilm(this.filteredFilmsForSale[0].filmId);
+    }
+  }
+
+  onFilmPosterError(event: Event, filmId: number): void {
+    this.filmPosterErrors.add(filmId);
+    (event.target as HTMLImageElement).hidden = true;
+    this.cdr.markForCheck();
+  }
+
+  @HostListener('document:click')
+  closeFilmMenu(): void {
+    this.filmMenuOpen = false;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.filmMenuOpen = false;
   }
 
   get pendingPublicationCount(): number {
@@ -287,21 +369,28 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
     this.errorMessage = '';
     this.screenings = [];
     this.seats = [];
+    this.filmMenuOpen = false;
+    this.filmSearchQuery = '';
+    this.filmPosterErrors.clear();
     this.selectedFilmId = null;
     this.selectedScreeningId = null;
     this.selectedFnb.clear();
     this.loadFnbCatalog(this.selectedCinemaId);
-    this.adminOps.getTicketingScreenings(this.selectedCinemaId).subscribe({
-      next: (screenings) => {
+    const cinemaId = this.selectedCinemaId;
+    forkJoin({
+      screenings: this.adminOps.getTicketingScreenings(cinemaId),
+      films: this.adminOps.getFilms('', 0, 100).pipe(catchError(() => of([]))),
+    }).subscribe({
+      next: ({ screenings, films }) => {
+        this.filmPosters = new Map(films
+          .filter((film) => !!film.posterUri)
+          .map((film) => [film.filmId, film.posterUri as string]));
         this.screenings = screenings;
         this.loadingCatalog = false;
-        const first = screenings.find((screening) =>
-          Date.parse(screening.startsAt) > Date.now() && screening.status === 'ON_SALE');
-        this.selectedFilmId = first?.filmId ?? null;
-        this.selectedScreeningId = first?.screeningId ?? null;
-        if (first) this.loadSeats(first.screeningId);
-        else {
-          this.seats = [];
+        this.selectedFilmId = null;
+        this.selectedScreeningId = null;
+        this.seats = [];
+        if (!this.filmsForSale.length) {
           this.errorMessage = this.pendingPublicationCount
             ? `Có ${this.pendingPublicationCount} suất chiếu đang chờ công bố. Quầy chỉ bán suất đã công bố mở bán.`
             : 'Rạp này chưa có suất chiếu bắt đầu trong 30 ngày tới đang mở bán. Hãy tạo và công bố suất tại mục Lịch chiếu trước.';
@@ -330,6 +419,9 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
 
   onCinemaChange(value: number): void {
     this.releaseSelection();
+    this.filmMenuOpen = false;
+    this.filmSearchQuery = '';
+    this.filmPosterErrors.clear();
     this.selectedCinemaId = Number(value) || null;
     this.selectedFilmId = null;
     this.selectedScreeningId = null;
@@ -431,6 +523,7 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
       fnbItems: this.selectedFnbItems.map(({ product, quantity }) => ({ productId: product.productId, quantity })),
       paymentMethod: this.paymentMethod,
       idempotencyKey: this.idempotencyKey,
+      memberPhone: this.memberPhone.trim() || undefined,
       salesOrderId: this.holdOrderId ?? undefined,
       holdToken: this.holdToken ?? undefined,
     }).subscribe({
@@ -463,6 +556,7 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
     this.selectedFnb.clear();
     this.cashReceived = 0;
     this.cashReceivedText = '';
+    this.memberPhone = '';
     this.holdExpiries.clear();
     this.holdOrderId = null;
     this.holdToken = null;
@@ -522,23 +616,196 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
     });
   }
 
+  setActiveTab(tabIndex: number): void {
+    this.activeTab = tabIndex;
+    if (tabIndex !== 1) {
+      this.stopCamera();
+    }
+  }
+
+  toggleCamera(): void {
+    if (this.cameraActive) {
+      this.stopCamera();
+    } else {
+      void this.startCamera();
+    }
+  }
+
+  async startCamera(): Promise<void> {
+    this.cameraError = '';
+    this.cameraStatus = 'Đang kết nối camera…';
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.cameraError = 'Trình duyệt không hỗ trợ truy cập camera. Hãy dùng tính năng tải ảnh QR hoặc nhập mã.';
+      this.cameraStatus = '';
+      this.cdr.markForCheck();
+      return;
+    }
+    try {
+      this.mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      this.cameraActive = true;
+      this.cameraStatus = 'Đưa mã QR vé vào khung hình để quét tự động…';
+      this.cdr.markForCheck();
+
+      setTimeout(() => {
+        const video = this.qrVideoRef?.nativeElement;
+        if (!video || !this.mediaStream) return;
+        video.srcObject = this.mediaStream;
+        void video.play().catch(() => {});
+        this.startQrFrameLoop(video);
+      }, 50);
+    } catch {
+      this.cameraError = 'Không mở được camera. Kiểm tra quyền truy cập camera của trình duyệt.';
+      this.cameraStatus = '';
+      this.cameraActive = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  stopCamera(): void {
+    if (this.qrPollTimer) {
+      clearInterval(this.qrPollTimer);
+      this.qrPollTimer = null;
+    }
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach((track) => track.stop());
+      this.mediaStream = null;
+    }
+    this.cameraActive = false;
+    this.cameraStatus = '';
+  }
+
+  private startQrFrameLoop(video: HTMLVideoElement): void {
+    if (this.qrPollTimer) clearInterval(this.qrPollTimer);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    this.qrPollTimer = setInterval(() => {
+      if (!this.cameraActive || video.readyState < 2 || !ctx || this.isChecking) return;
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      if (!w || !h) return;
+      canvas.width = w;
+      canvas.height = h;
+      ctx.drawImage(video, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const decoded = jsQR(imageData.data, w, h, { inversionAttempts: 'dontInvert' });
+      if (decoded?.data) {
+        const now = Date.now();
+        if (decoded.data === this.lastDecodedQr && now - this.lastDecodedAt < 3000) return;
+        this.lastDecodedQr = decoded.data;
+        this.lastDecodedAt = now;
+        this.ticketCodeInput = decoded.data.trim();
+        this.cameraStatus = `Đã nhận diện mã QR: ${this.ticketCodeInput.slice(0, 32)}…`;
+        this.checkTicket();
+        this.cdr.markForCheck();
+      }
+    }, 250);
+  }
+
+  onQrImageSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    this.cameraError = '';
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) {
+          this.cameraError = 'Không đọc được ảnh QR.';
+          this.cdr.markForCheck();
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, img.width, img.height);
+        const decoded = jsQR(imageData.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+        if (!decoded?.data) {
+          this.cameraError = 'Không tìm thấy mã QR hợp lệ trong ảnh đã chọn.';
+          this.cdr.markForCheck();
+          return;
+        }
+        this.ticketCodeInput = decoded.data.trim();
+        this.validateTicket();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      this.cameraError = 'File ảnh không hợp lệ.';
+      this.cdr.markForCheck();
+    };
+    img.src = url;
+  }
+
+  validateTicket(): void {
+    if (!this.selectedCinemaId || !this.ticketCodeInput.trim()) return;
+    this.isChecking = true;
+    this.lastScanMode = 'VALIDATE';
+    this.scanResult = null;
+    this.adminOps.validateTicket(this.ticketCodeInput.trim(), this.selectedCinemaId).subscribe({
+      next: (result) => {
+        this.scanResult = result;
+        this.isChecking = false;
+        this.pushScanHistory('VALIDATE', result);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isChecking = false;
+        this.scanResult = { result: 'ERROR', reason: err?.error?.error?.message || 'Không kết nối được dịch vụ kiểm vé.', ticket: null };
+        this.pushScanHistory('VALIDATE', this.scanResult);
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   checkTicket(): void {
     if (!this.selectedCinemaId || !this.ticketCodeInput.trim()) return;
     this.isChecking = true;
+    this.lastScanMode = 'SCAN';
     this.scanResult = null;
     this.adminOps.scanTicket(this.ticketCodeInput.trim(), this.selectedCinemaId).subscribe({
       next: (result) => {
         this.scanResult = result;
         this.isChecking = false;
-        this.ticketCodeInput = '';
+        this.pushScanHistory('SCAN', result);
+        if (result.result === 'ACCEPTED') {
+          this.ticketCodeInput = '';
+        }
         this.cdr.markForCheck();
       },
       error: (err) => {
         this.isChecking = false;
         this.scanResult = { result: 'ERROR', reason: err?.error?.error?.message || 'Không kết nối được dịch vụ soát vé.', ticket: null };
+        this.pushScanHistory('SCAN', this.scanResult);
         this.cdr.markForCheck();
       },
     });
+  }
+
+  private pushScanHistory(mode: 'VALIDATE' | 'SCAN', result: TicketScanResult): void {
+    const now = new Date();
+    const at = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+    this.recentScans = [
+      {
+        at,
+        mode,
+        result: result.result,
+        ticketNumber: result.ticket?.ticketNumber,
+        filmTitle: result.ticket?.filmTitle,
+        seatLabel: result.ticket?.seatLabel,
+        message: this.scanMessageFor(result),
+      },
+      ...this.recentScans,
+    ].slice(0, 12);
   }
 
   lookupTickets(): void {
@@ -594,21 +861,68 @@ export class AdminTicketingComponent implements OnInit, OnDestroy {
     return `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(qrData)}`;
   }
 
-  printTickets(): void { globalThis.print(); }
+  get completedSeatLabels(): string {
+    return (this.completedSale?.order.tickets || []).map((t) => t.seatLabel).join(', ');
+  }
+
+  get completedFnbSummary(): string {
+    return (this.completedSale?.order.lines || [])
+      .filter((line) => !line.screeningType)
+      .map((line) => `${line.item} (x${line.quantity})`)
+      .join(', ');
+  }
+
+  get completedFormatLabel(): string {
+    return this.completedSale?.order.lines.find((line) => Boolean(line.screeningType))?.screeningType || '2D';
+  }
+
+  private readonly clearAdminTicketPrint = (): void => {
+    document.body.classList.remove('admin-ticket-print');
+  };
+
+  printTickets(): void {
+    const orderCode = this.completedSale?.order.orderCode;
+    if (!orderCode) return;
+    this.adminOps.downloadTicketPdf(orderCode).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `ve-${orderCode}.pdf`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => {
+        document.body.classList.add('admin-ticket-print');
+        globalThis.addEventListener('afterprint', this.clearAdminTicketPrint, { once: true });
+        globalThis.requestAnimationFrame(() => globalThis.print());
+      },
+    });
+  }
 
   onScanCinemaChange(value: number): void { this.selectedCinemaId = Number(value) || null; this.scanResult = null; }
 
   scanMessage(): string {
+    return this.scanResult ? this.scanMessageFor(this.scanResult) : '';
+  }
+
+  private scanMessageFor(scan: TicketScanResult): string {
+    if (scan.result === 'INVALID' && scan.reason === 'NOT_YET_VALID') {
+      return 'Vé chưa đến ngày chiếu.';
+    }
+    if (scan.result === 'INVALID' && scan.reason === 'ORDER_NOT_ISSUED') {
+      return 'Đơn hàng chưa hoàn tất thanh toán.';
+    }
     const messages: Record<string, string> = {
-      ACCEPTED: 'Vé hợp lệ, đã ghi nhận lượt vào.',
+      ACCEPTED: this.lastScanMode === 'VALIDATE' ? 'Vé hợp lệ, sẵn sàng vào rạp.' : 'Vé hợp lệ, đã ghi nhận lượt vào.',
       ALREADY_USED: 'Vé đã được quét trước đó.',
       WRONG_CINEMA: 'Vé thuộc rạp khác.',
       CANCELLED: 'Vé đã bị hủy hoặc hoàn tiền.',
       EXPIRED: 'Vé đã hết hạn.',
       INVALID: 'Mã QR không hợp lệ hoặc vé chưa phát hành.',
-      ERROR: this.scanResult?.reason || 'Không thể kiểm tra vé.',
+      ERROR: scan.reason || 'Không thể kiểm tra vé.',
     };
-    return messages[this.scanResult?.result || ''] || this.scanResult?.reason || 'Không xác định được trạng thái vé.';
+    return messages[scan.result || ''] || scan.reason || 'Không xác định được trạng thái vé.';
   }
 
   finishOrder(): void { this.completedSale = null; this.selectedSeats.clear(); }

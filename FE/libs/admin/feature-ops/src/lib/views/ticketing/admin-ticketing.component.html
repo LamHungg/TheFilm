@@ -11,9 +11,9 @@
   </header>
 
   <div class="filter-pills-bar">
-    <button class="filter-pill" [class.active]="activeTab === 0" (click)="activeTab = 0" type="button">Bán vé tại quầy</button>
-    <button class="filter-pill" [class.active]="activeTab === 1" (click)="activeTab = 1" type="button">Soát QR & Kiểm vé</button>
-    <button class="filter-pill" [class.active]="activeTab === 2" (click)="activeTab = 2" type="button">Tra cứu vé phát hành</button>
+    <button class="filter-pill" [class.active]="activeTab === 0" (click)="setActiveTab(0)" type="button">Bán vé tại quầy</button>
+    <button class="filter-pill" [class.active]="activeTab === 1" (click)="setActiveTab(1)" type="button">Soát QR & Kiểm vé</button>
+    <button class="filter-pill" [class.active]="activeTab === 2" (click)="setActiveTab(2)" type="button">Tra cứu vé phát hành</button>
   </div>
 
   @if (activeTab === 0) {
@@ -31,17 +31,51 @@
           }
         </select>
       </label>
-      <label class="field-item">
+      <div class="field-item film-field-item">
         <span class="field-label">Phim</span>
-        <select class="field-select" [ngModel]="selectedFilmId" (ngModelChange)="onFilmChange($event)" [disabled]="loadingCinemas || loadingCatalog || seatBusy || !!pendingQrSale || !filmsForSale.length">
-          @if (!filmsForSale.length) {
-            <option [ngValue]="null">{{ loadingCinemas || loadingCatalog ? 'Đang tải phim…' : cinemas.length ? 'Không có phim đang mở bán' : 'Chưa có rạp khả dụng' }}</option>
+        <div class="film-picker" (click)="$event.stopPropagation()">
+          @if (filmMenuOpen) {
+            <div class="film-picker-search-wrap">
+              <input #filmSearchInput class="film-picker-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
+                aria-controls="ticketing-film-options" [attr.aria-expanded]="true" [value]="filmSearchQuery"
+                placeholder="Tìm theo tên phim…" (input)="onFilmSearch($event)" (keydown)="onFilmSearchKeydown($event)" autofocus />
+              <span class="film-picker-chevron open" aria-hidden="true"></span>
+            </div>
+          } @else {
+            <button class="film-picker-trigger" type="button" role="combobox" aria-haspopup="listbox"
+              [attr.aria-expanded]="false" [disabled]="filmPickerDisabled" (click)="toggleFilmMenu()">
+              @if (selectedFilm; as film) {
+                <span class="film-picker-poster">
+                  @if (film.posterUri && !filmPosterErrors.has(film.filmId)) {
+                    <img [src]="film.posterUri" [alt]="'Poster ' + film.titleLocal" (error)="onFilmPosterError($event, film.filmId)" />
+                  } @else { <span aria-hidden="true">🎬</span> }
+                </span>
+                <span class="film-picker-title">{{ film.titleLocal }}</span>
+              } @else {
+                <span class="film-picker-title">{{ loadingCinemas || loadingCatalog ? 'Đang tải danh sách phim…' : filmPickerDisabled ? cinemas.length ? 'Không có phim đang mở bán' : 'Chưa có rạp khả dụng' : 'Tìm hoặc chọn phim…' }}</span>
+              }
+              <span class="film-picker-chevron" aria-hidden="true"></span>
+            </button>
           }
-          @for (film of filmsForSale; track film.filmId) {
-            <option [ngValue]="film.filmId">{{ film.titleLocal }}</option>
+          @if (filmMenuOpen) {
+            <div class="film-picker-menu" id="ticketing-film-options" role="listbox" aria-label="Chọn phim">
+              @for (film of filteredFilmsForSale; track film.filmId) {
+                <button class="film-picker-option" type="button" role="option"
+                  [attr.aria-selected]="film.filmId === selectedFilmId" (click)="chooseFilm(film.filmId)">
+                  <span class="film-picker-poster">
+                    @if (film.posterUri && !filmPosterErrors.has(film.filmId)) {
+                      <img [src]="film.posterUri" [alt]="'Poster ' + film.titleLocal" (error)="onFilmPosterError($event, film.filmId)" />
+                    } @else { <span aria-hidden="true">🎬</span> }
+                  </span>
+                  <span class="film-picker-title">{{ film.titleLocal }}</span>
+                  @if (film.filmId === selectedFilmId) { <span class="film-picker-check" aria-hidden="true">✓</span> }
+                </button>
+              }
+              @if (!filteredFilmsForSale.length) { <div class="film-picker-no-results">Không tìm thấy phim khớp từ khóa.</div> }
+            </div>
           }
-        </select>
-      </label>
+        </div>
+      </div>
       <label class="field-item">
         <span class="field-label">Suất chiếu</span>
         <select class="field-select" [ngModel]="selectedScreeningId" (ngModelChange)="onScreeningChange($event)" [disabled]="loadingCinemas || loadingCatalog || loadingSeats || seatBusy || !!pendingQrSale || !availableScreenings.length">
@@ -104,7 +138,7 @@
             <div class="legend-item"><span class="legend-swatch occupied"></span> Không thể chọn</div>
           </div>
         } @else if (!loadingSeats) {
-          <div class="ticketing-empty">Chưa có dữ liệu sơ đồ ghế cho lựa chọn này.</div>
+          <div class="ticketing-empty">{{ selectedScreeningId ? 'Chưa có dữ liệu sơ đồ ghế cho suất này.' : 'Chọn phim và suất chiếu để xem sơ đồ ghế.' }}</div>
         }
       </section>
 
@@ -112,6 +146,13 @@
         <section class="order-cart-card">
           <h2 class="card-title-red">CHI TIẾT ĐƠN HÀNG TẠI QUẦY</h2>
           @if (!selectedSeatItems.length && !selectedFnbItems.length) { <div class="cart-empty-text">Chọn ghế và thêm món F&B để xem giá và tổng tiền.</div> }
+          <label class="member-phone-field" for="counter-member-phone">
+            <span>Số điện thoại tài khoản để tích điểm <small>(không bắt buộc)</small></span>
+            <input id="counter-member-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30"
+              placeholder="Nhập SĐT đã đăng ký THEFILM" [(ngModel)]="memberPhone"
+              [disabled]="submittingSale || !!pendingQrSale" />
+            <small>Đơn sẽ được cộng điểm vào tài khoản có số điện thoại này. Bỏ trống nếu khách chưa có tài khoản.</small>
+          </label>
           <div class="cart-items">
             @for (seat of selectedSeatItems; track seat.showSeatId) {
               <div class="cart-row"><span class="item-name">{{ seat.seatCode }} · {{ seat.seatTypeCode }}</span><span class="item-price">{{ seat.basePrice | number:'1.0-0':'vi-VN' }} ₫</span></div>
@@ -130,6 +171,7 @@
               <div class="counter-fnb-list">
                 @for (product of fnbProducts; track product.productId) {
                   <article class="counter-fnb-product">
+                    @if (product.imageUrl) { <img class="counter-fnb-product-image" [src]="product.imageUrl" [alt]="'Ảnh ' + product.productName" loading="lazy" /> }
                     <div class="counter-fnb-product-info"><strong>{{ product.productName }}</strong><span>{{ product.categoryName }} · {{ product.unitPrice | number:'1.0-0':'vi-VN' }} ₫</span><small>{{ product.trackInventory ? 'Còn ' + (product.availableQuantity | number:'1.0-0':'vi-VN') : 'Không theo dõi tồn kho' }}</small></div>
                     <div class="counter-fnb-quantity">
                       <button type="button" aria-label="Giảm số lượng" (click)="removeFnb(product)" [disabled]="!fnbQuantity(product.productId) || !!pendingQrSale || submittingSale">−</button>
@@ -185,20 +227,91 @@
 
   @if (activeTab === 1) {
     <section class="ticket-tool-card">
-      <h2 class="card-title-red">SOÁT VÉ TẠI RẠP</h2>
+      <div class="scan-header-row">
+        <h2 class="card-title-red">SOÁT QR &amp; KIỂM VÉ TẠI RẠP</h2>
+        <div class="scan-tools-bar">
+          <button type="button" class="btn-scan-tool" [class.active]="cameraActive" (click)="toggleCamera()">
+            {{ cameraActive ? 'Tắt camera' : 'Bật camera quét QR' }}
+          </button>
+          <label class="btn-scan-tool">
+            Tải ảnh QR
+            <input type="file" accept="image/*" hidden (change)="onQrImageSelected($event)" />
+          </label>
+        </div>
+      </div>
+
       <label class="field-item"><span class="field-label">Rạp kiểm vé</span>
         <select class="field-select" [ngModel]="selectedCinemaId" (ngModelChange)="onScanCinemaChange($event)">
           @for (cinema of cinemas; track cinema.cinemaId) { <option [ngValue]="cinema.cinemaId">{{ cinema.cinemaName }}</option> }
         </select>
       </label>
-      <div class="scan-input-group"><input class="scan-input" [(ngModel)]="ticketCodeInput" (keyup.enter)="checkTicket()" placeholder="Quét QR hoặc nhập nguyên mã THEFILM:TICKET:…" />
-        <button class="btn-verify" type="button" (click)="checkTicket()" [disabled]="isChecking || !ticketCodeInput.trim()">{{ isChecking ? 'Đang ghi nhận…' : 'Quét & xác nhận vào rạp' }}</button></div>
-      @if (scanResult) {
-        <div class="scan-status-pill" [class.invalid]="!scanAccepted()"><strong>{{ scanAccepted() ? 'VÉ ĐƯỢC CHẤP NHẬN' : 'KHÔNG CHO VÀO' }}</strong><div class="scan-msg">{{ scanMessage() }}</div>
-          @if (scanResult.ticket) { <div class="scan-ticket-info">{{ scanResult.ticket.filmTitle }} · {{ scanResult.ticket.roomName }} · Ghế {{ scanResult.ticket.seatLabel }} · {{ scanResult.ticket.ticketNumber }}</div> }
+
+      @if (cameraError) {
+        <div class="alert-box" role="alert">{{ cameraError }}</div>
+      }
+
+      @if (cameraActive) {
+        <div class="camera-scanner-box">
+          <div class="camera-viewport">
+            <video #qrVideo playsinline muted autoplay></video>
+            <div class="scan-reticle" aria-hidden="true"></div>
+          </div>
+          @if (cameraStatus) { <p class="camera-status">{{ cameraStatus }}</p> }
         </div>
       }
-      <p class="scan-footnote">Mỗi lần quét được lưu lại; vé hợp lệ sẽ chuyển sang trạng thái đã sử dụng.</p>
+
+      <div class="scan-input-group">
+        <input class="scan-input" [(ngModel)]="ticketCodeInput" (keyup.enter)="checkTicket()" placeholder="Quét QR hoặc nhập mã THEFILM:TICKET:…" />
+        <button class="btn-check-only" type="button" (click)="validateTicket()" [disabled]="isChecking || !ticketCodeInput.trim()">
+          Kiểm tra vé
+        </button>
+        <button class="btn-verify" type="button" (click)="checkTicket()" [disabled]="isChecking || !ticketCodeInput.trim()">
+          {{ isChecking ? 'Đang xử lý…' : 'Soát & xác nhận vào rạp' }}
+        </button>
+      </div>
+
+      @if (scanResult) {
+        <div class="scan-status-pill" [class.invalid]="!scanAccepted()">
+          <div class="scan-result-top">
+            <strong>
+              @if (lastScanMode === 'VALIDATE' && scanAccepted()) {
+                KẾT QUẢ KIỂM VÉ: HỢP LỆ (CHƯA TRỪ LƯỢT)
+              } @else {
+                {{ scanAccepted() ? 'VÉ ĐƯỢC CHẤP NHẬN' : 'KHÔNG CHO VÀO' }}
+              }
+            </strong>
+            @if (lastScanMode === 'VALIDATE' && scanAccepted() && ticketCodeInput.trim()) {
+              <button type="button" class="btn-confirm-entry" (click)="checkTicket()" [disabled]="isChecking">
+                Xác nhận vào rạp ngay
+              </button>
+            }
+          </div>
+          <div class="scan-msg">{{ scanMessage() }}</div>
+          @if (scanResult.ticket) {
+            <div class="scan-ticket-info">
+              {{ scanResult.ticket.filmTitle }} · {{ scanResult.ticket.roomName }} · Ghế {{ scanResult.ticket.seatLabel }} · {{ scanResult.ticket.screeningStartsAt | date:'dd/MM/yyyy HH:mm' }} · {{ scanResult.ticket.ticketNumber }}
+            </div>
+          }
+        </div>
+      }
+
+      @if (recentScans.length) {
+        <div class="recent-scans-box">
+          <h3>LỊCH SỬ QUÉT GẦN ĐÂY ({{ recentScans.length }})</h3>
+          <div class="recent-scans-list">
+            @for (item of recentScans; track $index) {
+              <div class="recent-scan-row">
+                <span class="scan-time">{{ item.at }}</span>
+                <span class="scan-mode-tag">{{ item.mode === 'VALIDATE' ? 'Kiểm tra' : 'Soát vào rạp' }}</span>
+                <span class="scan-detail">{{ item.ticketNumber || 'Không rõ mã' }} @if (item.seatLabel) { · Ghế {{ item.seatLabel }} } — {{ item.message }}</span>
+                <b class="scan-badge" [class.ok]="item.result === 'ACCEPTED'" [class.bad]="item.result !== 'ACCEPTED'">{{ item.result }}</b>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <p class="scan-footnote">Nút “Kiểm tra vé” chỉ kiểm tra tính hợp lệ (không đổi trạng thái); nút “Soát &amp; xác nhận vào rạp” sẽ đánh dấu vé đã sử dụng.</p>
     </section>
   }
 
@@ -220,20 +333,96 @@
   }
 
   @if (completedSale) {
-    <div class="modal-backdrop" (click)="finishOrder()">
-      <div class="modal-card sale-complete-card" (click)="$event.stopPropagation()">
-        <div class="modal-header"><h2 class="modal-title text-green">Đã phát hành vé</h2><button class="btn-close" (click)="finishOrder()" type="button">✕</button></div>
-        <div class="success-body">
-          <div class="order-code-badge">MÃ ĐƠN: {{ completedSale.order.orderCode }}</div>
-          <p class="success-desc">{{ completedSale.order.tickets.length }} vé đã phát hành · {{ completedSale.order.total | number:'1.0-0':'vi-VN' }} ₫ · {{ paymentMethodLabel(completedSale.paymentMethod) }}</p>
-          @for (line of completedSale.order.lines; track $index) {
-            @if (!line.screeningType) { <div class="order-summary-box">F&B · {{ line.quantity }} × {{ line.item }} · {{ line.total | number:'1.0-0':'vi-VN' }} ₫</div> }
-          }
-          @for (ticket of completedSale.order.tickets; track ticket.ticketNumber) {
-            <div class="issued-ticket"><img [src]="qrCodeUrl(ticket.qrData)" [alt]="'QR vé ' + ticket.ticketNumber" /><div><strong>{{ ticket.ticketNumber }} · Ghế {{ ticket.seatLabel }}</strong><span>{{ ticket.filmTitle }} · {{ ticket.roomName }} · {{ ticket.screeningStartsAt | date:'dd/MM/yyyy HH:mm' }}</span><code>{{ ticket.qrData }}</code></div></div>
-          }
+    <div class="modal-backdrop ticket-modal-backdrop" (click)="finishOrder()">
+      <div class="figma-ticket-modal" (click)="$event.stopPropagation()">
+        <button type="button" class="close-modal" (click)="finishOrder()" aria-label="Đóng">✕</button>
+
+        @let firstTicket = completedSale.order.tickets[0];
+        <!-- Navy Top Block (#1A2C50) đồng bộ 100% form vé khách hàng -->
+        <div class="modal-navy-top">
+          <span class="modal-eyebrow">CHI TIẾT GIAO DỊCH · BÁN TẠI QUẦY</span>
+          <h2 class="modal-movie-title">{{ firstTicket?.filmTitle || 'Đơn F&B tại quầy' }}</h2>
+
+          <div class="modal-split-grid">
+            <div class="col">
+              <div class="spec-entry">
+                <span class="lbl">Địa điểm</span>
+                <strong>{{ firstTicket?.cinemaName || 'Rạp THEFILM' }}</strong>
+              </div>
+              @if (firstTicket) {
+                <div class="spec-entry">
+                  <span class="lbl">Ngày &amp; Giờ chiếu</span>
+                  <strong>{{ firstTicket.screeningStartsAt | date:'yyyy-MM-dd · HH:mm' }}</strong>
+                </div>
+                <div class="spec-entry">
+                  <span class="lbl">Phòng &amp; Định dạng</span>
+                  <strong>{{ firstTicket.roomName }} ({{ completedFormatLabel }})</strong>
+                </div>
+              }
+            </div>
+
+            <div class="vertical-rule"></div>
+
+            <div class="col">
+              <div class="spec-entry modal-code">
+                <span class="lbl">MÃ ĐẶT VÉ</span>
+                <strong class="code-gold">{{ completedSale.order.orderCode }}</strong>
+              </div>
+              @if (completedSeatLabels) {
+                <div class="spec-entry">
+                  <span class="lbl">Ghế đã đặt</span>
+                  <strong>{{ completedSeatLabels }}</strong>
+                </div>
+              }
+              @if (completedFnbSummary) {
+                <div class="spec-entry">
+                  <span class="lbl">Bắp &amp; Nước</span>
+                  <strong>{{ completedFnbSummary }}</strong>
+                </div>
+              }
+            </div>
+          </div>
         </div>
-        <div class="modal-footer"><button type="button" class="btn-cancel" (click)="printTickets()">In vé</button><button type="button" class="btn-save" (click)="finishOrder()">Hoàn tất</button></div>
+
+        <!-- Scalloped Pastel Yellow Bottom Stub (Figma bottom-ticket.svg) -->
+        <div class="modal-stub-bottom">
+          <img src="/images/figma/bottom-ticket.svg" alt="" aria-hidden="true" class="stub-bg-svg" />
+
+          <div class="stub-content">
+            <div class="stub-specs">
+              <div class="stub-row">
+                <span>Mã đơn hàng</span>
+                <strong>{{ completedSale.order.orderCode }}</strong>
+              </div>
+              <div class="stub-row">
+                <span>Tổng thanh toán ({{ paymentMethodLabel(completedSale.paymentMethod) }})</span>
+                <strong>{{ completedSale.order.total | number:'1.0-0':'vi-VN' }} ₫</strong>
+              </div>
+              @if (completedSale.order.tickets.length > 0) {
+                <div class="stub-row">
+                  <span>Mã vé phát hành ({{ completedSale.order.tickets.length }} vé)</span>
+                  <strong class="ticket-nums">
+                    @for (t of completedSale.order.tickets; track t.ticketNumber; let last = $last) {
+                      {{ t.ticketNumber }} ({{ t.seatLabel }}){{ last ? '' : ', ' }}
+                    }
+                  </strong>
+                </div>
+              }
+              <p class="modal-tip">Quét mã QR tại cổng kiểm soát vé để vào phòng chiếu.</p>
+            </div>
+
+            @if (firstTicket) {
+              <div class="big-qr-frame">
+                <img [src]="qrCodeUrl(firstTicket.qrData)" [alt]="completedSale.order.orderCode" class="big-qr-img" />
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="ticket-modal-actions">
+          <button type="button" class="btn-cancel" (click)="printTickets()">In vé / Xuất PDF</button>
+          <button type="button" class="btn-save" (click)="finishOrder()">Hoàn tất</button>
+        </div>
       </div>
     </div>
   }

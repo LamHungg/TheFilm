@@ -74,12 +74,56 @@
   }
 }
 
+.kpi-section { margin-bottom: 20px; }
+
+.kpi-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+
+  h2 {
+    margin: 0;
+    color: #172d53;
+    font-size: 12px;
+    font-weight: 650;
+  }
+}
+
+.period-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #e2e7ef;
+  border-radius: 9px;
+  background: #f7f8fb;
+
+  button {
+    min-height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #68758a;
+    font: inherit;
+    font-size: 9px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &.is-active {
+      background: #fff;
+      color: #c90e29;
+      box-shadow: 0 1px 3px rgba(20, 38, 68, .12);
+    }
+  }
+}
+
 /* 4 KPI Cards Grid */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 0;
 }
 
 .kpi-card {
@@ -360,4 +404,269 @@
       color: #666b78;
     }
   }
+}
+
+.header-right {
+  gap: 8px;
+
+  .cinema-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #666b78;
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  select,
+  .btn-secondary-action {
+    height: 38px;
+    border: 1px solid #d8dde7;
+    border-radius: 9px;
+    background: #fff;
+    color: #172d53;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 10px;
+  }
+
+  select { max-width: 190px; }
+
+  .btn-secondary-action {
+    cursor: pointer;
+    &:disabled { opacity: 0.55; cursor: wait; }
+  }
+
+  .btn-primary-action {
+    width: auto;
+    padding: 0 16px;
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+  }
+}
+
+.overview-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #ffc9cf;
+  border-radius: 10px;
+  background: #fff4f5;
+  color: #a80d24;
+  font-size: 12px;
+
+  button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+}
+
+.kpi-card.is-loading { opacity: 0.72; }
+
+.operation-alert-banner {
+  height: auto;
+  min-height: 42px;
+  gap: 10px;
+
+  .alert-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #f0ad25;
+    color: #fff;
+    text-align: center;
+    line-height: 18px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  a {
+    margin-left: auto;
+    color: #a80d24;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+}
+
+.ops-schedule-card,
+.ops-tasks-card { height: 330px; }
+
+.card-subtitle {
+  margin: 5px 0 0;
+  color: #7b8494;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.card-action {
+  color: #c90e29;
+  font-size: 9px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ops-schedule-card .card-header { align-items: flex-start; }
+
+.ops-schedule-card .schedule-table-wrap .table-data-row {
+  min-height: 46px;
+  flex: 0 0 auto;
+
+  .col-movie {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    strong { color: #c90e29; font-size: 10px; }
+    span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+}
+
+.table-message {
+  min-height: 170px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  color: #6f7888;
+  text-align: center;
+  font-size: 10px;
+
+  strong { color: #172d53; font-size: 12px; }
+}
+
+.tasks-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  color: #768092;
+  text-align: center;
+  font-size: 10px;
+
+  strong { color: #172d53; font-size: 12px; }
+
+  .tasks-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #eaf7f0;
+    color: #19875a;
+    font-size: 18px;
+    font-weight: 700;
+  }
+}
+
+.task-row {
+  color: inherit;
+  text-decoration: none;
+  gap: 10px;
+
+  &:hover { background: #f1f4f9; }
+
+  .task-indicator {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: #e09b1b;
+  }
+
+  .task-content { flex: 1; }
+}
+
+.chart-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.chart-total {
+  color: #172d53;
+  font-size: 13px;
+}
+
+.ops-chart-card {
+  height: 192px;
+  justify-content: flex-start;
+  gap: 8px;
+
+  .chart-bars-container {
+    height: auto;
+    min-height: 112px;
+    flex: 1;
+    align-items: flex-end;
+    padding: 0 8px;
+  }
+
+  .chart-col {
+    height: 100%;
+    justify-content: flex-end;
+    gap: 4px;
+
+    .chart-bar {
+      width: min(36px, 5vw);
+      min-height: 4px;
+      background: linear-gradient(180deg, #df2944, #bd0d2a);
+    }
+
+    .chart-value {
+      min-height: 11px;
+      color: #6f7888;
+      font-size: 8px;
+      white-space: nowrap;
+    }
+
+    .chart-day-label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      color: #172d53;
+      font-weight: 600;
+
+      small { color: #7b8494; font-size: 7px; font-weight: 400; }
+    }
+  }
+
+  .chart-loading { opacity: 0.6; }
+  .chart-message { margin: auto; color: #7b8494; font-size: 10px; }
+}
+
+@media (max-width: 1050px) {
+  .ops-middle-layout { grid-template-columns: 1fr; }
+  .ops-schedule-card { min-height: 300px; }
+  .ops-tasks-card { min-height: 220px; }
+}
+
+@media (max-width: 720px) {
+  .ops-page-header { flex-direction: column; gap: 16px; }
+  .header-right { width: 100%; flex-wrap: wrap; }
+  .header-right .cinema-filter { flex: 1 1 100%; }
+  .header-right select { flex: 1; max-width: none; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-section-header { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .ops-schedule-card { padding: 12px; overflow: hidden; }
+  .ops-schedule-card .schedule-table-wrap .table-header-row,
+  .ops-schedule-card .schedule-table-wrap .table-data-row {
+    grid-template-columns: 1.6fr 1fr .9fr .9fr;
+    padding: 0 8px;
+  }
+  .ops-schedule-card .schedule-table-wrap .col-head,
+  .ops-schedule-card .schedule-table-wrap .col-cell { font-size: 8px; }
+  .ops-chart-card { padding: 12px; }
+  .ops-chart-card .chart-col .chart-value { font-size: 7px; }
 }

@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DateTimePickerComponent } from '@the-film/shared/ui';
 import {
   AdminOpsService,
   CinemaAdminDto,
@@ -43,7 +44,7 @@ interface SelectedScreeningDate {
 @Component({
   selector: 'thefilm-admin-showtimes',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DateTimePickerComponent],
   templateUrl: './admin-showtimes.component.html',
   styleUrl: './admin-showtimes.component.scss',
 })
@@ -55,12 +56,13 @@ export class AdminShowtimesComponent implements OnInit {
   loading = false;
   cinemas: CinemaAdminDto[] = [];
   selectedCinemaId: number = 1;
-  scheduleFromDate = this.localDate(new Date());
-  scheduleToDate = this.localDate(new Date());
+  scheduleFromDate = this.firstDayOfCurrentMonth();
+  scheduleToDate = this.lastDayOfCurrentMonth();
   dateFilterEnabled = true;
   scheduleFilterError = '';
 
   rooms: RoomAdminDto[] = [];
+  roomFilterId: number | 'all' = 'all';
   screenings: ScreeningAdminDto[] = [];
   roomsTimeline: RoomTimelineGroup[] = [];
   publishingScreeningIds = new Set<number>();
@@ -264,6 +266,24 @@ export class AdminShowtimesComponent implements OnInit {
     this.screeningEditError = '';
   }
 
+  get editedScreeningEndTime(): string {
+    const screening = this.selectedScreening;
+    if (!screening || !this.screeningEditForm.startsAt) return '—';
+
+    const originalDuration = new Date(screening.endsAt).getTime() - new Date(screening.startsAt).getTime();
+    const editedStart = new Date(this.screeningEditForm.startsAt);
+    if (!Number.isFinite(originalDuration) || originalDuration <= 0 || Number.isNaN(editedStart.getTime())) return '—';
+
+    const endsAt = new Date(editedStart.getTime() + originalDuration);
+    const dateLabel = new Intl.DateTimeFormat('vi-VN', {
+      weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric',
+    }).format(endsAt);
+    const timeLabel = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric', minute: '2-digit', hour12: true,
+    }).format(endsAt);
+    return `${dateLabel} · ${timeLabel}`;
+  }
+
   submitScreeningUpdate(): void {
     const screening = this.selectedScreening;
     if (!screening || screening.status !== 'SCHEDULED' || !this.screeningEditForm.startsAt) return;
@@ -374,6 +394,11 @@ export class AdminShowtimesComponent implements OnInit {
     return publishedTab ? shows.filter((show) => show.status === 'ON_SALE') : shows;
   }
 
+  getFilteredRoomsTimeline(): RoomTimelineGroup[] {
+    if (this.roomFilterId === 'all') return this.roomsTimeline;
+    return this.roomsTimeline.filter((room) => room.roomId === Number(this.roomFilterId));
+  }
+
   publishScreening(screeningId: number): void {
     if (this.publishingScreeningIds.has(screeningId)) return;
     this.publishingScreeningIds.add(screeningId);
@@ -478,11 +503,35 @@ export class AdminShowtimesComponent implements OnInit {
     return date === this.minimumStartDate ? this.localTime(new Date()) : '00:00';
   }
 
+  screeningEndTime(screening: SelectedScreeningDate): string {
+    const runtimeMinutes = this.availableVersions.find(
+      (version) => version.filmVersionId === Number(this.newScreening.filmVersionId),
+    )?.runtimeMinutes;
+    if (!runtimeMinutes || !screening.startTime) return '—';
+
+    const startsAt = new Date(`${screening.date}T${screening.startTime}:00`);
+    if (Number.isNaN(startsAt.getTime())) return '—';
+    const endsAt = new Date(startsAt.getTime() + runtimeMinutes * 60 * 1000);
+    const nextDay = this.localDate(endsAt) !== screening.date;
+    const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(endsAt);
+    return `${time}${nextDay ? ' · ngày hôm sau' : ''}`;
+  }
+
   formatScreeningDate(date: string): string {
     const [year, month, day] = date.split('-').map(Number);
     return new Intl.DateTimeFormat('vi-VN', {
       weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric',
     }).format(new Date(year, month - 1, day));
+  }
+
+  private firstDayOfCurrentMonth(): string {
+    const now = new Date();
+    return this.localDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  }
+
+  private lastDayOfCurrentMonth(): string {
+    const now = new Date();
+    return this.localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
   }
 
   private localDate(date: Date): string {
@@ -543,6 +592,10 @@ export class AdminShowtimesComponent implements OnInit {
       cleanupMinutes: Number(this.newScreening.cleanupMinutes) || 15,
     };
 
+    this.createScreenings(request, startDateTimes);
+  }
+
+  private createScreenings(request: ScreeningBulkCreateRequest, startDateTimes: Date[]): void {
     this.adminOps.createScreeningsBulk(request).subscribe({
       next: () => {
         this.isCreating = false;
@@ -568,10 +621,25 @@ export class AdminShowtimesComponent implements OnInit {
       },
       error: (err) => {
         this.isCreating = false;
-        this.createError = err?.error?.error?.message || err?.error?.message ||
-          'Không thể tạo suất chiếu. Hãy kiểm tra phim đã duyệt, phiên bản đang hoạt động và lịch phòng.';
+        this.createError = this.formatCreateScreeningError(err);
         this.cdr.markForCheck();
       },
     });
+  }
+
+  private formatCreateScreeningError(error: unknown): string {
+    const response = error as {
+      error?: { error?: { message?: string }; message?: string };
+      message?: string;
+    };
+    const message = response?.error?.error?.message || response?.error?.message || response?.message;
+    if (typeof message === 'string' && message) {
+      const overlap = message.match(/Ngay (.+?) khong tao duoc: Trung lich voi suat (\d+) \((.+?) - (.+?), don phong (\d+) phut\)/i);
+      if (overlap) {
+        return `Không thể tạo suất ngày ${this.formatScreeningDate(this.localDate(new Date(overlap[1])))} vì trùng với suất #${overlap[2]} (${this.formatScreeningDateTime(overlap[3])} – ${this.formatScreeningDateTime(overlap[4])}, dọn phòng ${overlap[5]} phút).`;
+      }
+      return message;
+    }
+    return 'Không thể tạo suất chiếu. Hãy kiểm tra phim đã duyệt, phiên bản đang hoạt động và lịch phòng.';
   }
 }

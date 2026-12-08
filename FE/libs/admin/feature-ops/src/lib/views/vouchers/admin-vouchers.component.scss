@@ -19,8 +19,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .toolbar-copy strong { font-size: 14px; }
 .toolbar-copy span { color: #77869d; font-size: 12px; }
 .toolbar-controls { display: flex; align-items: center; gap: 9px; }
-.toolbar-controls input, .toolbar-controls select, .campaign-form input:not([type=checkbox]), .campaign-form select, .issue-form input { height: 39px; min-width: 150px; padding: 0 11px; border: 1px solid #d9e1ed; border-radius: 8px; background: #f9fbfe; color: #183052; outline: none; }
-.toolbar-controls input:focus, .toolbar-controls select:focus, .campaign-form input:focus, .campaign-form select:focus, .issue-form input:focus { border-color: #477bd2; box-shadow: 0 0 0 3px #477bd21a; }
+.toolbar-controls input, .toolbar-controls select, .campaign-form input:not([type=checkbox]), .campaign-form select { height: 39px; min-width: 150px; padding: 0 11px; border: 1px solid #d9e1ed; border-radius: 8px; background: #f9fbfe; color: #183052; outline: none; }
+.toolbar-controls input:focus, .toolbar-controls select:focus, .campaign-form input:focus, .campaign-form select:focus { border-color: #477bd2; box-shadow: 0 0 0 3px #477bd21a; }
 .toolbar-controls input { width: 260px; }
 .voucher-table-card { overflow: hidden; border: 1px solid #dfe5ee; border-radius: 14px; background: #fff; box-shadow: 0 6px 18px #172b4d08; }
 .table-topline { display: flex; justify-content: space-between; align-items: center; padding: 17px 20px 14px; border-bottom: 1px solid #edf0f5; }
@@ -59,10 +59,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .codes-heading strong, .codes-heading span { display: block; }
 .codes-heading strong { font-size: 13px; }
 .codes-heading span { margin-top: 4px; color: #75839a; font-size: 11px; }
-.issue-form { display: flex; align-items: flex-end; gap: 10px; padding: 12px; border: 1px solid #e4eaf2; border-radius: 10px; background: #fff; }
-.issue-form label { display: grid; gap: 5px; color: #64748b; font-size: 10px; font-weight: 700; }
-.issue-form input { height: 34px; min-width: 200px; }
-.issue-form label:nth-child(2) input { min-width: 100px; width: 100px; }
 .voucher-code-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 8px; padding-top: 13px; }
 .voucher-code-item { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 9px 11px; border: 1px solid #e6ebf2; border-radius: 8px; background: #fff; }
 .voucher-code-item code { color: #19365f; font-size: 11px; font-weight: 700; }
@@ -97,5 +93,4 @@ tbody tr:last-child td { border-bottom: 0; }
   .campaign-form { grid-template-columns: 1fr; }
   .campaign-form label.wide, .campaign-form .campaign-code-note, .campaign-form .stack-option, .modal-actions { grid-column: auto; }
   .modal-actions { flex-direction: column-reverse; }
-  .issue-form { align-items: stretch; flex-direction: column; }
 }
