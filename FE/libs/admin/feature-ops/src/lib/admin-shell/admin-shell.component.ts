@@ -1,9 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Router } from '@angular/router';
-import { inject } from '@angular/core';
+import { RouterModule, RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
 import { AdminAuthService } from '../services/admin-auth.service';
+import { AdminOpsService, ChangeRequestDto } from '../services/admin-ops.service';
 
 interface NavItem {
   path: string;
@@ -19,10 +18,18 @@ interface NavItem {
   templateUrl: './admin-shell.component.html',
   styleUrl: './admin-shell.component.scss',
 })
-export class AdminShellComponent implements OnInit {
+export class AdminShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AdminAuthService);
+  private readonly adminOps = inject(AdminOpsService);
   private readonly router = inject(Router);
   permissionsLoaded = false;
+  readonly pendingItems = signal<ChangeRequestDto[]>([]);
+  readonly pendingCount = computed(() => this.pendingItems().length);
+  readonly myRequests = signal<ChangeRequestDto[]>([]);
+  readonly unseenReviewedCount = signal<number>(0);
+  readonly isNotifOpen = signal<boolean>(false);
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly seenStorageKey = 'thefilm.admin.notif.seenAt';
   navItems: NavItem[] = [
     { path: '/admin/overview', label: 'Tổng quan', icon: '⌂', moduleCode: 'OVERVIEW' },
     { path: '/admin/organizations', label: 'Tổ chức & rạp', icon: '◉', moduleCode: 'ORGANIZATIONS' },
@@ -37,8 +44,13 @@ export class AdminShellComponent implements OnInit {
     { path: '/admin/crm', label: 'CSKH', icon: '✉', moduleCode: 'CRM' },
     { path: '/admin/tax-invoices', label: 'Thuế & hóa đơn', icon: '▤', moduleCode: 'TAX_INVOICES' },
     { path: '/admin/reports', label: 'Báo cáo', icon: '▥', moduleCode: 'REPORTS' },
-    { path: '/admin/system', label: 'Hệ thống', icon: '⚙', moduleCode: 'SYSTEM' },
+    { path: '/admin/system', label: 'Kiểm duyệt & HT', icon: '⚙', moduleCode: 'SYSTEM' },
   ];
+
+  get isChainAdmin(): boolean {
+    const roles = this.auth.currentUser()?.roles || [];
+    return roles.some((role) => ['CHAIN_ADMIN', 'ROLE_CHAIN_ADMIN'].includes(role));
+  }
 
   ngOnInit(): void {
     this.auth.refreshPermissions().subscribe({
@@ -50,6 +62,51 @@ export class AdminShellComponent implements OnInit {
           : []);
       },
     });
+    this.refreshNotifications();
+    this.pollTimer = setInterval(() => this.refreshNotifications(), 20000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+  }
+
+  refreshNotifications(): void {
+    if (this.isChainAdmin) {
+      this.adminOps.getGovernanceChangeRequests('PENDING').subscribe({
+        next: (rows) => this.pendingItems.set(rows || []),
+        error: () => { /* ignore polling error */ },
+      });
+      return;
+    }
+    this.adminOps.getMyGovernanceRequests().subscribe({
+      next: (rows) => {
+        const list = rows || [];
+        this.myRequests.set(list);
+        const seenAt = typeof localStorage !== 'undefined' ? Number(localStorage.getItem(this.seenStorageKey) || '0') : 0;
+        const unseen = list.filter((item) => item.status !== 'PENDING'
+          && item.reviewedAt && new Date(item.reviewedAt).getTime() > seenAt).length;
+        this.unseenReviewedCount.set(unseen);
+      },
+      error: () => { /* ignore polling error */ },
+    });
+  }
+
+  get bellBadgeCount(): number {
+    return this.isChainAdmin ? this.pendingCount() : this.unseenReviewedCount();
+  }
+
+  toggleNotif(): void {
+    const next = !this.isNotifOpen();
+    this.isNotifOpen.set(next);
+    if (next && !this.isChainAdmin && typeof localStorage !== 'undefined') {
+      localStorage.setItem(this.seenStorageKey, String(Date.now()));
+      this.unseenReviewedCount.set(0);
+    }
+  }
+
+  openReviewFromNotif(): void {
+    this.isNotifOpen.set(false);
+    void this.router.navigateByUrl('/admin/system');
   }
 
   get visibleNavItems(): NavItem[] {

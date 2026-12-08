@@ -26,6 +26,9 @@
           <span class="active-accent"></span>
           <span class="nav-icon">{{ item.icon }}</span>
           <span class="nav-label">{{ item.label }}</span>
+          @if (item.moduleCode === 'SYSTEM' && pendingCount() > 0) {
+            <span class="nav-badge">{{ pendingCount() }}</span>
+          }
         </a>
       }
     </nav>
@@ -78,7 +81,62 @@
         <!-- Help & Alert Icons -->
         <div class="help-and-alert">
           <span class="icon-help" title="Trợ giúp">?</span>
-          <span class="icon-clover" title="Thông báo">♧</span>
+          <div class="notif-wrapper">
+            <button
+              type="button"
+              class="notif-bell-btn"
+              [class.has-pending]="bellBadgeCount > 0"
+              (click)="toggleNotif()"
+              [title]="isChainAdmin ? 'Thông báo chờ kiểm duyệt' : 'Thông báo kết quả kiểm duyệt'">
+              <span class="bell-icon">🔔</span>
+              @if (bellBadgeCount > 0) {
+                <span class="bell-badge">{{ bellBadgeCount }}</span>
+              }
+            </button>
+            @if (isNotifOpen()) {
+              <div class="notif-dropdown" role="dialog" aria-label="Thông báo kiểm duyệt">
+                @if (isChainAdmin) {
+                  <div class="notif-dropdown-head">
+                    <strong>Yêu cầu chờ duyệt ({{ pendingCount() }})</strong>
+                    <button type="button" (click)="openReviewFromNotif()">Xem tất cả →</button>
+                  </div>
+                  <div class="notif-dropdown-list">
+                    @for (item of pendingItems(); track item.changeRequestId) {
+                      <button type="button" class="notif-item" (click)="openReviewFromNotif()">
+                        <span class="notif-item-title">#{{ item.changeRequestId }} · {{ item.summary }}</span>
+                        <span class="notif-item-meta">{{ item.requestedByName || 'Nhân viên' }} · {{ item.createdAt | date:'dd/MM HH:mm' }}</span>
+                      </button>
+                    } @empty {
+                      <div class="notif-empty">Không có yêu cầu nào đang chờ duyệt.</div>
+                    }
+                  </div>
+                } @else {
+                  <div class="notif-dropdown-head">
+                    <strong>Yêu cầu của bạn ({{ myRequests().length }})</strong>
+                    <button type="button" (click)="refreshNotifications()">Làm mới</button>
+                  </div>
+                  <div class="notif-dropdown-list">
+                    @for (item of myRequests(); track item.changeRequestId) {
+                      <div class="notif-item static">
+                        <div class="notif-item-row">
+                          <span class="notif-item-title">#{{ item.changeRequestId }} · {{ item.summary }}</span>
+                          <span class="notif-status" [class.approved]="item.status === 'APPROVED'" [class.rejected]="item.status === 'REJECTED'" [class.pending]="item.status === 'PENDING'">
+                            {{ item.status === 'APPROVED' ? 'Đã duyệt' : (item.status === 'REJECTED' ? 'Từ chối' : 'Chờ duyệt') }}
+                          </span>
+                        </div>
+                        @if (item.appliedResult || item.reviewNote) {
+                          <span class="notif-item-result">{{ item.appliedResult || item.reviewNote }}</span>
+                        }
+                        <span class="notif-item-meta">{{ (item.reviewedAt || item.createdAt) | date:'dd/MM HH:mm' }}</span>
+                      </div>
+                    } @empty {
+                      <div class="notif-empty">Bạn chưa gửi yêu cầu nào cần duyệt.</div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
         </div>
 
         <!-- Top User Dropdown -->
@@ -93,6 +151,18 @@
 
     <!-- Content Outlet Area -->
     <main class="ops-content-area">
+      @if (auth.pendingApprovalNotice()) {
+        <div class="pending-approval-banner" role="status">
+          <span>⏳ {{ auth.pendingApprovalNotice() }}</span>
+          <button type="button" (click)="auth.pendingApprovalNotice.set('')">Đóng</button>
+        </div>
+      }
+      @if (isChainAdmin && pendingCount() > 0) {
+        <div class="admin-review-banner" role="status">
+          <span>🔔 Hiện có <strong>{{ pendingCount() }}</strong> yêu cầu thao tác từ nhân viên đang chờ Quản trị chuỗi kiểm duyệt &amp; áp dụng.</span>
+          <a routerLink="/admin/system" class="btn-go-review">Mở trang kiểm duyệt →</a>
+        </div>
+      }
       @if (permissionsLoaded && visibleNavItems.length === 0) {
         <section class="permission-empty-state" role="status">
           <h2>Tài khoản chưa được cấp chức năng</h2>

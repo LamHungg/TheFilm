@@ -118,6 +118,7 @@ export interface FnbProductDto {
   productId: number;
   productCode: string;
   productName: string;
+  imageUrl?: string | null;
   categoryId: number;
   categoryCode: string;
   categoryName: string;
@@ -156,6 +157,33 @@ export interface FnbOverviewDto {
   };
 }
 
+export interface AdminOverviewDto {
+  revenueToday: number;
+  ticketsIssuedToday: number;
+  screeningsToday: number;
+  filmsToday: number;
+  screeningsOnSaleToday: number;
+  screeningsAwaitingPublication: number;
+  showtimes: Array<{
+    screeningId: number;
+    time: string;
+    filmTitle: string;
+    roomName: string;
+    soldSeats: number;
+    totalSeats: number;
+    status: string;
+  }>;
+  revenueByDay: Array<{ date: string; revenue: number }>;
+  periodSummaries: Array<{
+    period: 'TODAY' | 'WEEK' | 'MONTH';
+    revenue: number;
+    ticketsIssued: number;
+    screenings: number;
+    films: number;
+    screeningsOnSale: number;
+  }>;
+}
+
 export interface FnbProductCreateRequest {
   productCode: string;
   productName: string;
@@ -166,6 +194,7 @@ export interface FnbProductCreateRequest {
   lowStockThreshold: number;
   initialStock: number;
   trackInventory: boolean;
+  imageUrl?: string | null;
 }
 
 export interface FnbProductUpdateRequest {
@@ -174,6 +203,7 @@ export interface FnbProductUpdateRequest {
   unitPrice: number;
   lowStockThreshold: number;
   status: 'ACTIVE' | 'INACTIVE';
+  imageUrl?: string | null;
 }
 
 export interface FnbInventoryMovementRequest {
@@ -260,6 +290,7 @@ export interface ScreeningAdminDto {
   roomTypeName?: string;
   filmId: number;
   filmTitle?: string;
+  posterUri?: string | null;
   filmVersionId: number;
   formatCode: string;
   screeningTypeCode: string;
@@ -457,6 +488,7 @@ export interface PriceRuleDto {
   filmId?: number;
   screeningTypeCode?: string;
   weekdayNo?: number;
+  weekdayNos?: number[];
   validFrom: string;
   validTo?: string;
   basePrice: number;
@@ -472,6 +504,7 @@ export interface PriceRuleRequest {
   filmId?: number;
   screeningTypeCode?: string;
   weekdayNo?: number;
+  weekdayNos?: number[];
   validFrom: string;
   validTo?: string;
   basePrice: number;
@@ -511,7 +544,8 @@ export interface VoucherCampaignRequest {
   validTo: string;
   stackable: boolean;
   voucherPrefix: string;
-  voucherCount: number;
+  /** Kept for compatibility with a running BE process on the previous API contract. */
+  voucherCount?: 1;
 }
 
 export type VoucherCampaignUpdateRequest = Omit<VoucherCampaignRequest, 'voucherPrefix' | 'voucherCount'>;
@@ -525,11 +559,6 @@ export interface VoucherCodeDto {
   createdAt: string;
 }
 
-export interface VoucherCodeBatchRequest {
-  voucherPrefix: string;
-  quantity: number;
-}
-
 // Employee DTOs
 export interface EmployeeDto {
   employeeId: number;
@@ -541,6 +570,31 @@ export interface EmployeeDto {
   email?: string;
   status: string;
   hiredOn?: string;
+}
+export interface EmployeeAssignmentDto {
+  assignmentId: number; employeeId: number; cinemaId: number; departmentId: number | null;
+  jobPositionId: number | null; validFrom: string; validTo: string | null; status: string;
+}
+
+export interface StaffShiftDto {
+  shiftAssignmentId: number; employeeId: number; employeeCode: string; employeeName: string;
+  cinemaId: number; cinemaName: string; startsAt: string; endsAt: string; dutyCode: string | null;
+  status: 'PLANNED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  clockInAt: string | null; clockOutAt: string | null;
+  attendanceStatus: 'OPEN' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CORRECTED'; attendanceNote: string | null;
+}
+export interface StaffAttendanceDto {
+  attendanceRecordId: number | null; shiftAssignmentId: number; employeeId: number; employeeCode: string;
+  employeeName: string; cinemaName: string; startsAt: string; endsAt: string;
+  clockInAt: string | null; clockOutAt: string | null;
+  status: 'OPEN' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CORRECTED'; note: string | null;
+}
+export interface StaffLeaveTypeDto { leaveTypeId: number; leaveCode: string; leaveName: string; paid: boolean; }
+export interface StaffLeaveDto {
+  leaveRequestId: number; employeeId: number; employeeCode: string; employeeName: string;
+  leaveTypeId: number; leaveTypeName: string; paid: boolean; startsAt: string; endsAt: string;
+  reason: string | null; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  requestedAt: string; reviewedAt: string | null;
 }
 
 export type EmployeeStatusCode = 'PENDING' | 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED';
@@ -571,6 +625,42 @@ export interface DepartmentModulePermission {
   enabled: boolean;
 }
 
+export interface ChangeRequestDto {
+  changeRequestId: number;
+  moduleCode: string;
+  actionCode: string;
+  targetId: number | null;
+  secondaryId: number | null;
+  cinemaId: number | null;
+  summary: string;
+  payloadJson: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedByUserId: number | null;
+  requestedByName: string | null;
+  requestedByEmail: string | null;
+  reviewedByName: string | null;
+  reviewNote: string | null;
+  appliedResult: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface AuditLogDto {
+  auditEventId: number;
+  actorUserId: number | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  cinemaId: number | null;
+  cinemaName: string | null;
+  actionCode: string;
+  objectType: string;
+  objectId: string | null;
+  beforeData: string | null;
+  afterData: string | null;
+  sourceIp: string | null;
+  occurredAt: string;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -585,6 +675,16 @@ export class AdminOpsService {
     if (accessToken) headers = headers.set('Authorization', `Bearer ${accessToken}`);
     if (json) headers = headers.set('Content-Type', 'application/json');
     return headers;
+  }
+
+  private unwrapData<T>(res: ApiResponse<T>): T {
+    const data = res?.data as T & { pendingApproval?: boolean; message?: string };
+    if (data && data.pendingApproval) {
+      this.auth.pendingApprovalNotice.set(
+        data.message || 'Yêu cầu đã được gửi tới Quản trị chuỗi để kiểm duyệt và áp dụng.'
+      );
+    }
+    return res.data;
   }
 
   // ---- FILMS ----
@@ -625,7 +725,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -649,7 +749,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -661,7 +761,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => {
           console.error('Error creating film:', err);
@@ -748,6 +848,19 @@ export class AdminOpsService {
       );
   }
 
+  getAdminOverview(cinemaId: number): Observable<AdminOverviewDto> {
+    const params = new HttpParams().set('cinemaId', String(cinemaId));
+    return this.http.get<ApiResponse<AdminOverviewDto>>(`${this.baseApi}/overview`, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((response) => response.data), timeout({ first: 15000 }));
+  }
+
+  getAdminOverviewCinemas(): Observable<CinemaAdminDto[]> {
+    return this.http.get<ApiResponse<CinemaAdminDto[]>>(`${this.baseApi}/overview/cinemas`, {
+      headers: this.getHeaders(),
+    }).pipe(map((response) => response.data || []), timeout({ first: 15000 }));
+  }
+
   getTicketingCinemas(): Observable<CinemaAdminDto[]> {
     return this.http.get<ApiResponse<CinemaAdminDto[]>>(`${this.baseApi}/tickets/cinemas`, {
       headers: this.getHeaders(),
@@ -813,6 +926,14 @@ export class AdminOpsService {
     }));
   }
 
+  updateHrCatalog(kind: 'departments' | 'job-positions', id: number, request: {
+    chainId: number; code: string; name: string; status: 'ACTIVE' | 'INACTIVE';
+  }): Observable<HrCatalogItem> {
+    return this.http.put<ApiResponse<HrCatalogItem>>(`${this.baseApi}/hr/${kind}/${id}`, request, {
+      headers: this.getHeaders(),
+    }).pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
   getDepartmentPermissions(departmentId: number): Observable<DepartmentModulePermission[]> {
     return this.http.get<ApiResponse<DepartmentModulePermission[]>>(
       `${this.baseApi}/permissions/departments/${departmentId}`, { headers: this.getHeaders() })
@@ -842,7 +963,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => {
           console.error('Error creating legal entity:', err);
@@ -875,7 +996,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => {
           console.error('Error creating cinema:', err);
@@ -974,7 +1095,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => {
           console.error('Error creating room:', err);
@@ -1066,6 +1187,7 @@ export class AdminOpsService {
     salesOrderId?: number;
     holdToken?: string;
     fnbItems?: Array<{ productId: number; quantity: number }>;
+    memberPhone?: string;
   }): Observable<CounterSaleResponse> {
     return this.http.post<ApiResponse<CounterSaleResponse>>(`${this.baseApi}/tickets/counter-sales`, request,
       { headers: this.getHeaders() }).pipe(
@@ -1096,7 +1218,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -1120,7 +1242,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -1132,7 +1254,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -1161,7 +1283,19 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
+        timeout({ first: 30000 }),
+        catchError((err) => throwError(() => err))
+      );
+  }
+
+  updatePriceRule(priceRuleId: number, request: PriceRuleRequest): Observable<PriceRuleDto> {
+    return this.http
+      .put<ApiResponse<PriceRuleDto>>(`${this.baseApi}/price-rules/${priceRuleId}`, request, {
+        headers: this.getHeaders(),
+      })
+      .pipe(
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -1173,7 +1307,7 @@ export class AdminOpsService {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => throwError(() => err))
       );
@@ -1212,12 +1346,6 @@ export class AdminOpsService {
     }).pipe(map((res) => res.data || []), timeout({ first: 30000 }));
   }
 
-  addVoucherCodes(campaignId: number, request: VoucherCodeBatchRequest): Observable<VoucherCodeDto[]> {
-    return this.http.post<ApiResponse<VoucherCodeDto[]>>(`${this.baseApi}/promotions/${campaignId}/vouchers`, request, {
-      headers: this.getHeaders(),
-    }).pipe(map((res) => res.data || []), timeout({ first: 30000 }));
-  }
-
   cancelVoucherCode(voucherId: number): Observable<VoucherCodeDto> {
     return this.http.patch<ApiResponse<VoucherCodeDto>>(`${this.baseApi}/promotions/vouchers/${voucherId}/status`,
       { status: 'CANCELLED' }, { headers: this.getHeaders() })
@@ -1225,10 +1353,12 @@ export class AdminOpsService {
   }
 
   // ---- EMPLOYEES & WORKFORCE ----
-  getEmployees(page = 0, size = 50): Observable<EmployeeDto[]> {
-    const params = new HttpParams()
+  getEmployees(page = 0, size = 50, keyword = '', status = ''): Observable<EmployeeDto[]> {
+    let params = new HttpParams()
       .set('page', page.toString())
       .set('size', size.toString());
+    if (keyword.trim()) params = params.set('keyword', keyword.trim());
+    if (status) params = params.set('status', status);
     return this.http
       .get<ApiResponse<PageResponse<EmployeeDto>>>(`${this.baseApi}/employees/page`, {
         headers: this.getHeaders(),
@@ -1240,13 +1370,107 @@ export class AdminOpsService {
       );
   }
 
+  getEmployeePage(page = 0, size = 20, keyword = '', status = ''): Observable<PageResponse<EmployeeDto>> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (keyword.trim()) params = params.set('keyword', keyword.trim());
+    if (status) params = params.set('status', status);
+    return this.http.get<ApiResponse<PageResponse<EmployeeDto>>>(`${this.baseApi}/employees/page`, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  updateEmployee(employeeId: number, request: EmployeeCreateRequest): Observable<EmployeeDto> {
+    return this.http.put<ApiResponse<EmployeeDto>>(`${this.baseApi}/employees/${employeeId}`, request, {
+      headers: this.getHeaders(),
+    }).pipe(map((res) => this.unwrapData(res)), timeout({ first: 30000 }));
+  }
+
+  provisionEmployeeAccount(
+    employeeId: number,
+    request: { accountEmail: string; initialPassword: string; roleCode: string }
+  ): Observable<EmployeeDto> {
+    return this.http.post<ApiResponse<EmployeeDto>>(`${this.baseApi}/employees/${employeeId}/account`, request, {
+      headers: this.getHeaders(),
+    }).pipe(map((res) => this.unwrapData(res)), timeout({ first: 30000 }));
+  }
+
+  getEmployeeAssignments(employeeId: number): Observable<EmployeeAssignmentDto[]> {
+    return this.http.get<ApiResponse<EmployeeAssignmentDto[]>>(`${this.baseApi}/employees/${employeeId}/assignments`, {
+      headers: this.getHeaders(),
+    }).pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  getStaffShifts(cinemaId: number, from: string, to: string): Observable<StaffShiftDto[]> {
+    const params = new HttpParams().set('cinemaId', cinemaId).set('from', from).set('to', to);
+    return this.http.get<ApiResponse<StaffShiftDto[]>>(`${this.baseApi}/employees/shift-assignments`, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  createStaffShift(request: { employeeId: number; cinemaId: number; startsAt: string; endsAt: string; dutyCode?: string }): Observable<StaffShiftDto> {
+    return this.http.post<ApiResponse<StaffShiftDto>>(`${this.baseApi}/employees/shift-assignments`, request, {
+      headers: this.getHeaders(),
+    }).pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  updateStaffShiftStatus(id: number, cinemaId: number, status: StaffShiftDto['status']): Observable<StaffShiftDto> {
+    const params = new HttpParams().set('cinemaId', cinemaId);
+    return this.http.patch<ApiResponse<StaffShiftDto>>(`${this.baseApi}/employees/shift-assignments/${id}/status`, { status }, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  getStaffAttendance(cinemaId: number, from: string, to: string): Observable<StaffAttendanceDto[]> {
+    const params = new HttpParams().set('cinemaId', cinemaId).set('from', from).set('to', to);
+    return this.http.get<ApiResponse<StaffAttendanceDto[]>>(`${this.baseApi}/employees/attendance`, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  clockStaff(shiftId: number, cinemaId: number, action: 'clock-in' | 'clock-out', note = ''): Observable<StaffAttendanceDto> {
+    const params = new HttpParams().set('cinemaId', cinemaId);
+    return this.http.post<ApiResponse<StaffAttendanceDto>>(`${this.baseApi}/employees/attendance/${shiftId}/${action}`, { note }, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  reviewStaffAttendance(shiftId: number, cinemaId: number, status: 'APPROVED' | 'REJECTED', reason: string): Observable<StaffAttendanceDto> {
+    const params = new HttpParams().set('cinemaId', cinemaId);
+    return this.http.post<ApiResponse<StaffAttendanceDto>>(`${this.baseApi}/employees/attendance/${shiftId}/review`, { status, reason }, {
+      headers: this.getHeaders(), params,
+    }).pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  getStaffLeaveTypes(): Observable<StaffLeaveTypeDto[]> {
+    return this.http.get<ApiResponse<StaffLeaveTypeDto[]>>(`${this.baseApi}/employees/leave-types`, { headers: this.getHeaders() })
+      .pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  getStaffLeaveRequests(cinemaId: number): Observable<StaffLeaveDto[]> {
+    const params = new HttpParams().set('cinemaId', cinemaId);
+    return this.http.get<ApiResponse<StaffLeaveDto[]>>(`${this.baseApi}/employees/leave-requests`, { headers: this.getHeaders(), params })
+      .pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  createStaffLeaveRequest(cinemaId: number, request: { employeeId: number; leaveTypeId: number; startsAt: string; endsAt: string; reason: string }): Observable<StaffLeaveDto> {
+    const params = new HttpParams().set('cinemaId', cinemaId);
+    return this.http.post<ApiResponse<StaffLeaveDto>>(`${this.baseApi}/employees/leave-requests`, request, { headers: this.getHeaders(), params })
+      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  reviewStaffLeaveRequest(id: number, cinemaId: number, status: StaffLeaveDto['status']): Observable<StaffLeaveDto> {
+    const params = new HttpParams().set('cinemaId', cinemaId);
+    return this.http.patch<ApiResponse<StaffLeaveDto>>(`${this.baseApi}/employees/leave-requests/${id}/status`, { status }, { headers: this.getHeaders(), params })
+      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
   createEmployee(request: EmployeeCreateRequest): Observable<EmployeeDto | null> {
     return this.http
       .post<ApiResponse<EmployeeDto>>(`${this.baseApi}/employees`, request, {
         headers: this.getHeaders(),
       })
       .pipe(
-        map((res) => res.data),
+        map((res) => this.unwrapData(res)),
         timeout({ first: 30000 }),
         catchError((err) => {
           console.error('Error creating employee:', err);
@@ -1281,14 +1505,14 @@ export class AdminOpsService {
     const params = new HttpParams().set('cinemaId', cinemaId.toString());
     return this.http
       .post<ApiResponse<FnbProductDto>>(`${this.baseApi}/fnb/products`, request, { headers: this.getHeaders(), params })
-      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+      .pipe(map((res) => this.unwrapData(res)), timeout({ first: 30000 }));
   }
 
   updateFnbProduct(cinemaId: number, productId: number, request: FnbProductUpdateRequest): Observable<FnbProductDto> {
     const params = new HttpParams().set('cinemaId', cinemaId.toString());
     return this.http
       .put<ApiResponse<FnbProductDto>>(`${this.baseApi}/fnb/products/${productId}`, request, { headers: this.getHeaders(), params })
-      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+      .pipe(map((res) => this.unwrapData(res)), timeout({ first: 30000 }));
   }
 
   postFnbInventoryMovement(cinemaId: number, productId: number,
@@ -1297,10 +1521,27 @@ export class AdminOpsService {
     return this.http
       .post<ApiResponse<unknown>>(`${this.baseApi}/fnb/products/${productId}/inventory`, request,
         { headers: this.getHeaders(), params })
-      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+      .pipe(map((res) => this.unwrapData(res)), timeout({ first: 30000 }));
   }
 
   // ---- TICKETS / SCANNING ----
+  downloadTicketPdf(orderCode: string): Observable<Blob> {
+    return this.http.get(`${this.baseApi}/tickets/orders/${encodeURIComponent(orderCode)}/pdf`, {
+      headers: this.getHeaders(),
+      responseType: 'blob',
+    }).pipe(timeout({ first: 30000 }));
+  }
+
+  validateTicket(qrData: string, cinemaId: number): Observable<TicketScanResult> {
+    return this.http
+      .post<ApiResponse<TicketScanResult>>(`${this.baseApi}/tickets/validate`, {
+        cinemaId,
+        qrData,
+        deviceReference: 'ADMIN_TICKET_COUNTER',
+      }, { headers: this.getHeaders() })
+      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
   scanTicket(qrData: string, cinemaId: number): Observable<TicketScanResult> {
     return this.http
       .post<ApiResponse<TicketScanResult>>(`${this.baseApi}/tickets/scan`, {
@@ -1309,6 +1550,55 @@ export class AdminOpsService {
         deviceReference: 'ADMIN_TICKET_COUNTER',
       }, { headers: this.getHeaders() })
       .pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  // ---- GOVERNANCE / APPROVALS / AUDIT LOGS ----
+  getGovernanceChangeRequests(status = ''): Observable<ChangeRequestDto[]> {
+    let params = new HttpParams();
+    if (status) params = params.set('status', status);
+    return this.http
+      .get<ApiResponse<ChangeRequestDto[]>>(`${this.baseApi}/governance/change-requests`, {
+        headers: this.getHeaders(),
+        params,
+      })
+      .pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  getMyGovernanceRequests(): Observable<ChangeRequestDto[]> {
+    return this.http
+      .get<ApiResponse<ChangeRequestDto[]>>(`${this.baseApi}/governance/my-requests`, {
+        headers: this.getHeaders(),
+      })
+      .pipe(map((res) => res.data || []), timeout({ first: 30000 }));
+  }
+
+  approveChangeRequest(id: number, note = ''): Observable<ChangeRequestDto> {
+    return this.http
+      .post<ApiResponse<ChangeRequestDto>>(`${this.baseApi}/governance/change-requests/${id}/approve`, { note }, {
+        headers: this.getHeaders(),
+      })
+      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  rejectChangeRequest(id: number, note = ''): Observable<ChangeRequestDto> {
+    return this.http
+      .post<ApiResponse<ChangeRequestDto>>(`${this.baseApi}/governance/change-requests/${id}/reject`, { note }, {
+        headers: this.getHeaders(),
+      })
+      .pipe(map((res) => res.data), timeout({ first: 30000 }));
+  }
+
+  getGovernanceAuditLogs(keyword = '', actionCode = '', objectType = '', limit = 100): Observable<AuditLogDto[]> {
+    let params = new HttpParams().set('limit', limit.toString());
+    if (keyword.trim()) params = params.set('keyword', keyword.trim());
+    if (actionCode.trim()) params = params.set('actionCode', actionCode.trim());
+    if (objectType.trim()) params = params.set('objectType', objectType.trim());
+    return this.http
+      .get<ApiResponse<AuditLogDto[]>>(`${this.baseApi}/governance/audit-logs`, {
+        headers: this.getHeaders(),
+        params,
+      })
+      .pipe(map((res) => res.data || []), timeout({ first: 30000 }));
   }
 }
 

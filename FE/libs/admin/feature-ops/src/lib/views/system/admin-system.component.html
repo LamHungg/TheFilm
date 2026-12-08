@@ -1,111 +1,240 @@
 <div class="system-view">
-  <!-- Header -->
   <header class="ops-page-header">
     <div class="header-left">
-      <div class="breadcrumb-text">THEFILM &nbsp; / &nbsp; HỆ THỐNG</div>
-      <h1 class="page-title">Tài khoản và phân quyền</h1>
+      <div class="breadcrumb-text">THEFILM &nbsp; / &nbsp; HỆ THỐNG & KIỂM DUYỆT</div>
+      <h1 class="page-title">Kiểm duyệt thao tác & Nhật ký hệ thống</h1>
       <p class="page-desc">
-        Dữ liệu trong phạm vi rạp được phân quyền · Mọi thay đổi có lịch sử thao tác.
+        Quản trị chuỗi kiểm duyệt các thay đổi kho F&B, phòng & ghế, nhân sự và theo dõi nhật ký thao tác toàn hệ thống.
       </p>
     </div>
     <div class="header-right">
-      <button class="btn-primary-action" type="button">Mời nhân viên</button>
+      <button class="btn-refresh" type="button" (click)="activeTab === 'approvals' ? loadChangeRequests() : loadAuditLogs()">
+        ⟳ Làm mới dữ liệu
+      </button>
     </div>
   </header>
 
-  <!-- Filter Pills Bar -->
-  <div class="filter-pills-bar">
-    @for (tab of tabs; track tab.label; let i = $index) {
-      <button
-        class="filter-pill"
-        [class.active]="tab.active"
-        (click)="selectTab(i)"
-        type="button"
-      >
-        {{ tab.label }}
+  @if (!isChainAdmin) {
+    <div class="gov-alert error" role="alert">
+      Chức năng kiểm duyệt và xem nhật ký toàn hệ thống chỉ dành cho tài khoản <strong>Quản trị chuỗi (CHAIN_ADMIN)</strong>.
+    </div>
+  } @else {
+    <div class="filter-pills-bar">
+      <button type="button" class="filter-pill" [class.active]="activeTab === 'approvals'" (click)="selectTab('approvals')">
+        Yêu cầu chờ duyệt @if (statusFilter === 'PENDING' && pendingCount > 0) { ({{ pendingCount }}) }
       </button>
-    }
-  </div>
+      <button type="button" class="filter-pill" [class.active]="activeTab === 'audit'" (click)="selectTab('audit')">
+        Nhật ký thao tác nhân viên ({{ auditLogs.length }})
+      </button>
+    </div>
 
-  <!-- KPI Grid -->
-  <section class="kpi-grid">
-    @for (kpi of kpis; track kpi.label) {
-      <div class="kpi-card">
-        <span class="kpi-label">{{ kpi.label }}</span>
-        <span class="kpi-value">{{ kpi.value }}</span>
-        <span class="kpi-delta">{{ kpi.delta }}</span>
+    @if (errorMessage) { <div class="gov-alert error" role="alert">{{ errorMessage }}</div> }
+    @if (successMessage) { <div class="gov-alert success" role="status">{{ successMessage }}</div> }
+
+    @if (activeTab === 'approvals') {
+      <div class="gov-toolbar">
+        <label>
+          Trạng thái
+          <select [(ngModel)]="statusFilter" (ngModelChange)="loadChangeRequests()">
+            <option value="PENDING">Chờ duyệt</option>
+            <option value="APPROVED">Đã duyệt & áp dụng</option>
+            <option value="REJECTED">Đã từ chối</option>
+            <option value="">Tất cả</option>
+          </select>
+        </label>
       </div>
-    }
-  </section>
 
-  <!-- Middle Layout -->
-  <div class="ops-middle-layout">
-    <!-- Account Table -->
-    <div class="table-card">
-      <div class="card-inner-table">
-        <div class="table-header-row">
-          <div class="col-head col-name">HỌ TÊN</div>
-          <div class="col-head col-email">EMAIL</div>
-          <div class="col-head col-role">VAI TRÒ</div>
-          <div class="col-head col-status">TRẠNG THÁI</div>
+      <div class="gov-split-layout">
+        <div class="table-card">
+          <div class="table-head">
+            <span>MÃ</span>
+            <span>PHÂN HỆ</span>
+            <span>NỘI DUNG YÊU CẦU</span>
+            <span>NGƯỜI GỬI</span>
+            <span>TRẠNG THÁI</span>
+          </div>
+          <div class="table-body">
+            @for (item of changeRequests; track item.changeRequestId) {
+              <div
+                class="table-row"
+                [class.selected]="selectedRequest?.changeRequestId === item.changeRequestId"
+                (click)="selectRequest(item)">
+                <span class="font-bold">#{{ item.changeRequestId }}</span>
+                <span><span class="badge-module">{{ moduleLabel(item.moduleCode) }}</span></span>
+                <span>
+                  <strong>{{ item.summary }}</strong>
+                  <small>{{ actionLabel(item.actionCode) }} · {{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</small>
+                </span>
+                <span>
+                  <strong>{{ item.requestedByName || 'Nhân viên' }}</strong>
+                  <small>{{ item.requestedByEmail || '' }}</small>
+                </span>
+                <span>
+                  <span class="status-pill" [class.pending]="item.status === 'PENDING'" [class.approved]="item.status === 'APPROVED'" [class.rejected]="item.status === 'REJECTED'">
+                    {{ statusLabel(item.status) }}
+                  </span>
+                </span>
+              </div>
+            } @empty {
+              <div class="empty-cell">{{ loading ? 'Đang tải...' : 'Không có yêu cầu nào trong bộ lọc này.' }}</div>
+            }
+          </div>
         </div>
 
-        <div class="table-body">
-          @for (acc of accounts; track acc.email) {
-            <div class="table-data-row" [class.selected]="acc.active">
-              <div class="col-cell col-name">{{ acc.name }}</div>
-              <div class="col-cell col-email">{{ acc.email }}</div>
-              <div class="col-cell col-role">{{ acc.role }}</div>
-              <div class="col-cell col-status text-green">{{ acc.status }}</div>
+        <div class="detail-card">
+          @if (selectedRequest) {
+            <div class="detail-header">
+              <span class="badge-module">{{ moduleLabel(selectedRequest.moduleCode) }}</span>
+              <h3>Yêu cầu #{{ selectedRequest.changeRequestId }}</h3>
             </div>
+            <p class="detail-summary">{{ selectedRequest.summary }}</p>
+            <div class="detail-meta">
+              <div><span>Người gửi:</span> <strong>{{ selectedRequest.requestedByName }} ({{ selectedRequest.requestedByEmail || 'N/A' }})</strong></div>
+              <div><span>Thời gian gửi:</span> <strong>{{ selectedRequest.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</strong></div>
+              <div><span>Thao tác:</span> <strong>{{ actionLabel(selectedRequest.actionCode) }}</strong></div>
+              @if (selectedRequest.reviewedByName) {
+                <div><span>Người duyệt:</span> <strong>{{ selectedRequest.reviewedByName }} · {{ selectedRequest.reviewedAt | date:'dd/MM/yyyy HH:mm' }}</strong></div>
+              }
+              @if (selectedRequest.appliedResult) {
+                <div><span>Kết quả áp dụng:</span> <strong>{{ selectedRequest.appliedResult }}</strong></div>
+              }
+              @if (selectedRequest.reviewNote) {
+                <div><span>Ghi chú duyệt:</span> <strong>{{ selectedRequest.reviewNote }}</strong></div>
+              }
+            </div>
+
+            <div class="payload-box">
+              <div class="payload-label">Thông tin chi tiết yêu cầu</div>
+              <div class="text-kv-list">
+                @for (row of formatDataEntries(selectedRequest.payloadJson); track row.label) {
+                  <div class="text-kv-row">
+                    <span class="kv-key">{{ row.label }}</span>
+                    <span class="kv-val">{{ row.value }}</span>
+                  </div>
+                } @empty {
+                  <div class="kv-empty">Không có dữ liệu chi tiết.</div>
+                }
+              </div>
+            </div>
+
+            @if (selectedRequest.status === 'PENDING') {
+              <div class="review-box">
+                <label>Ghi chú kiểm duyệt (tùy chọn)
+                  <input [(ngModel)]="reviewNote" placeholder="Ví dụ: Đã kiểm tra chứng từ nhập kho" maxlength="500" />
+                </label>
+                <div class="review-actions">
+                  <button
+                    type="button"
+                    class="btn-approve"
+                    [disabled]="savingId === selectedRequest.changeRequestId"
+                    (click)="approve(selectedRequest)">
+                    {{ savingId === selectedRequest.changeRequestId ? 'Đang áp dụng...' : '✓ Duyệt & Áp dụng (Apply)' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-reject"
+                    [disabled]="savingId === selectedRequest.changeRequestId"
+                    (click)="reject(selectedRequest)">
+                    ✕ Từ chối
+                  </button>
+                </div>
+              </div>
+            }
+          } @else {
+            <div class="empty-cell">Chọn một yêu cầu ở bên trái để xem chi tiết và kiểm duyệt.</div>
           }
         </div>
       </div>
-    </div>
-
-    <!-- Role Detail Card -->
-    <div class="detail-card">
-      <div class="detail-header">
-        <h2 class="detail-user-name">Trần Quốc Bảo</h2>
-        <div class="status-badge-active">HOẠT ĐỘNG</div>
+    } @else {
+      <div class="gov-toolbar">
+        <label>
+          Tìm kiếm (tên, email, mã thao tác, ID)
+          <input [(ngModel)]="auditKeyword" (keyup.enter)="loadAuditLogs()" placeholder="Nhập từ khóa..." />
+        </label>
+        <label>
+          Loại đối tượng
+          <select [(ngModel)]="auditObjectType" (ngModelChange)="loadAuditLogs()">
+            <option value="">Tất cả</option>
+            <option value="EMPLOYEE">Nhân viên (EMPLOYEE)</option>
+            <option value="ROOM">Phòng chiếu (ROOM)</option>
+            <option value="FNB">F&B & Kho</option>
+            <option value="ADMIN_CHANGE_REQUEST">Kiểm duyệt (ADMIN_CHANGE_REQUEST)</option>
+          </select>
+        </label>
+        <button type="button" class="btn-refresh" (click)="loadAuditLogs()">Tìm kiếm</button>
       </div>
 
-      <div class="detail-role-title">Vai trò: Quản lý chi nhánh</div>
+      <div class="gov-split-layout">
+        <div class="table-card">
+          <div class="table-head audit-head">
+            <span>THỜI GIAN</span>
+            <span>NGƯỜI THỰC HIỆN</span>
+            <span>HÀNH ĐỘNG</span>
+            <span>ĐỐI TƯỢNG</span>
+            <span>IP</span>
+          </div>
+          <div class="table-body">
+            @for (log of auditLogs; track log.auditEventId) {
+              <div
+                class="table-row audit-row"
+                [class.selected]="selectedAudit?.auditEventId === log.auditEventId"
+                (click)="selectedAudit = log">
+                <span>{{ log.occurredAt | date:'dd/MM HH:mm:ss' }}</span>
+                <span>
+                  <strong>{{ log.actorName || ('User #' + (log.actorUserId || '?')) }}</strong>
+                  <small>{{ log.actorEmail || '' }}</small>
+                </span>
+                <span><span class="action-badge">{{ actionLabel(log.actionCode) }}</span></span>
+                <span>{{ objectTypeLabel(log.objectType) }} #{{ log.objectId }}</span>
+                <span><small>{{ log.sourceIp || '—' }}</small></span>
+              </div>
+            } @empty {
+              <div class="empty-cell">{{ loading ? 'Đang tải...' : 'Chưa có nhật ký nào khớp bộ lọc.' }}</div>
+            }
+          </div>
+        </div>
 
-      <div class="permissions-list">
-        <div class="perm-item">✓ Quản lý suất chiếu & mở bán vé</div>
-        <div class="perm-item">✓ Duyệt yêu cầu hoàn tiền tại rạp</div>
-        <div class="perm-item">✓ Phân công ca làm việc nhân sự</div>
-        <div class="perm-item">✓ Xem báo cáo doanh thu chi nhánh</div>
+        <div class="detail-card">
+          @if (selectedAudit) {
+            <h3>Chi tiết Audit #{{ selectedAudit.auditEventId }}</h3>
+            <div class="detail-meta">
+              <div><span>Người thực hiện:</span> <strong>{{ selectedAudit.actorName || 'Hệ thống' }} ({{ selectedAudit.actorEmail || 'N/A' }})</strong></div>
+              <div><span>Hành động:</span> <strong>{{ actionLabel(selectedAudit.actionCode) }}</strong></div>
+              <div><span>Đối tượng:</span> <strong>{{ objectTypeLabel(selectedAudit.objectType) }} #{{ selectedAudit.objectId }}</strong></div>
+              <div><span>Thời gian:</span> <strong>{{ selectedAudit.occurredAt | date:'dd/MM/yyyy HH:mm:ss' }}</strong></div>
+              <div><span>IP nguồn:</span> <strong>{{ selectedAudit.sourceIp || '—' }}</strong></div>
+            </div>
+            <div class="payload-box">
+              <div class="payload-label">Trước khi thay đổi</div>
+              <div class="text-kv-list">
+                @for (row of formatDataEntries(selectedAudit.beforeData); track row.label) {
+                  <div class="text-kv-row">
+                    <span class="kv-key">{{ row.label }}</span>
+                    <span class="kv-val">{{ row.value }}</span>
+                  </div>
+                } @empty {
+                  <div class="kv-empty">Không có dữ liệu trước đó.</div>
+                }
+              </div>
+            </div>
+            <div class="payload-box">
+              <div class="payload-label">Sau khi thay đổi</div>
+              <div class="text-kv-list">
+                @for (row of formatDataEntries(selectedAudit.afterData); track row.label) {
+                  <div class="text-kv-row">
+                    <span class="kv-key">{{ row.label }}</span>
+                    <span class="kv-val">{{ row.value }}</span>
+                  </div>
+                } @empty {
+                  <div class="kv-empty">Không có dữ liệu mới.</div>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="empty-cell">Chọn một dòng nhật ký để xem dữ liệu trước/sau thay đổi.</div>
+          }
+        </div>
       </div>
-
-      <div class="detail-actions">
-        <button class="btn-outline" type="button">Sửa phạm vi rạp</button>
-        <button class="btn-outline-danger" type="button">Khóa / thu hồi</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Security Config Card (OIDC) -->
-  <section class="security-config-card">
-    <h2 class="sec-heading">CẤU HÌNH ĐỊNH DANH & KIỂM TRA TOKEN</h2>
-    <div class="sec-grid">
-      <div class="sec-item">
-        <span class="sec-label">Identity Provider</span>
-        <span class="sec-val">Keycloak Realm / OIDC 2.0 (Active)</span>
-      </div>
-      <div class="sec-item">
-        <span class="sec-label">Token Algorithm</span>
-        <span class="sec-val">RS256 with JWKS Rotation</span>
-      </div>
-      <div class="sec-item">
-        <span class="sec-label">Access Token Lifetime</span>
-        <span class="sec-val">15 phút (Refresh: 7 ngày)</span>
-      </div>
-      <div class="sec-item">
-        <span class="sec-label">MFA Enforcement</span>
-        <span class="sec-val">Bắt buộc cho Quản lý & Kế toán</span>
-      </div>
-    </div>
-  </section>
+    }
+  }
 </div>

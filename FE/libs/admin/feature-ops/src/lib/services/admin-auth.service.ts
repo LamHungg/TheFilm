@@ -29,6 +29,7 @@ export class AdminAuthService {
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
   readonly currentUser = signal<AdminSessionUser | null>(null);
   readonly currentModules = signal<string[]>([]);
+  readonly pendingApprovalNotice = signal<string>('');
   private readonly token = signal<string | null>(null);
   private expiresAt: number | null = null;
 

@@ -56,17 +56,34 @@
   @if (permissionSuccess) {
     <div class="staff-save-success" role="status">{{ permissionSuccess }}</div>
   }
+  @if (operationsError && activeTab === 0) {
+    <div class="staff-ops-alert error" role="alert">{{ operationsError }}</div>
+  }
+  @if (operationsSuccess && activeTab === 0) {
+    <div class="staff-ops-alert success" role="status">{{ operationsSuccess }}</div>
+  }
 
+  @if (activeTab === 0) {
   <!-- Middle Layout -->
   <div class="ops-middle-layout">
     <!-- Staff Table -->
     <div class="table-card">
       <div class="table-header-title">
-        <span>DANH SÁCH NHÂN SỰ ({{ staffList.length }})</span>
+        <span>DANH SÁCH NHÂN SỰ ({{ staffTotalItems }})</span>
         @if (loading) {
           <span class="loading-tag">Đang tải...</span>
         }
       </div>
+
+      <form class="staff-search-bar" (ngSubmit)="submitStaffSearch()">
+        <input [(ngModel)]="staffKeyword" name="staffKeyword" placeholder="Tìm mã, họ tên, điện thoại hoặc email" />
+        <select [(ngModel)]="staffStatusFilter" name="staffStatusFilter" aria-label="Lọc trạng thái nhân viên">
+          <option value="">Tất cả trạng thái</option>
+          <option value="PENDING">Chờ xác nhận</option><option value="ACTIVE">Đang làm việc</option>
+          <option value="ON_LEAVE">Đang nghỉ phép</option><option value="TERMINATED">Đã chấm dứt làm việc</option>
+        </select>
+        <button class="btn-outline-action" type="submit">Tìm kiếm</button>
+      </form>
 
       <div class="card-inner-table">
         <div class="table-header-row">
@@ -139,15 +156,260 @@
             <span class="info-val">{{ selectedStaff.hiredOn ? (selectedStaff.hiredOn | date:'dd/MM/yyyy') : 'Chính thức' }}</span>
           </div>
           <div class="info-item">
+            <span class="info-label">Rạp làm việc</span>
+            <span class="info-val">{{ selectedStaffCinemaName }}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Phòng ban</span>
+            <span class="info-val">{{ selectedStaffDepartmentName }}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Chức vụ</span>
+            <span class="info-val">{{ selectedStaffJobPositionName }}</span>
+          </div>
+          <div class="info-item">
             <span class="info-label">Tài khoản User ID</span>
             <span class="info-val">{{ selectedStaff.appUserId ? ('User #' + selectedStaff.appUserId) : 'Chưa liên kết tài khoản' }}</span>
           </div>
+        </div>
+        <div class="detail-actions-row">
+          <button type="button" class="btn-outline-action" (click)="openEditStaff()">Chỉnh sửa hồ sơ</button>
+          @if (!selectedStaff.appUserId && selectedStaff.status !== 'TERMINATED') {
+            <button type="button" class="btn-outline-action" (click)="openProvisionAccountModal()">Cấp tài khoản đăng nhập</button>
+          }
         </div>
       } @else {
         <div class="empty-cell">Chọn nhân viên từ bảng để xem hồ sơ chi tiết.</div>
       }
     </div>
   </div>
+
+  <div class="staff-pagination">
+    <span>{{ staffTotalItems }} hồ sơ@if (staffTotalPages > 0) { · Trang {{ staffPage + 1 }} / {{ staffTotalPages }} }</span>
+    <div><button type="button" class="btn-outline-action" (click)="changeStaffPage(-1)" [disabled]="staffPage === 0">Trước</button>
+      <button type="button" class="btn-outline-action" (click)="changeStaffPage(1)" [disabled]="staffPage + 1 >= staffTotalPages">Sau</button></div>
+  </div>
+
+  <section class="table-card catalog-manager">
+    <div class="table-header-title"><span>DANH MỤC PHÒNG BAN & CHỨC VỤ</span>
+      <button type="button" class="btn-outline-action" (click)="openCatalogModal()">+ Thêm danh mục</button>
+    </div>
+    <div class="catalog-columns">
+      <div><h3>Phòng ban</h3>@for (item of catalogDepartments; track item.id) {
+        <div class="catalog-row"><span>{{ item.code }} · {{ item.name }}</span><small>{{ item.status === 'ACTIVE' ? 'Đang dùng' : 'Ngừng dùng' }}</small>
+          <button type="button" (click)="editCatalogItem('departments', item)">Sửa</button></div>
+      } @empty { <p class="empty-cell">Chưa có phòng ban.</p> }</div>
+      <div><h3>Chức vụ</h3>@for (item of catalogJobPositions; track item.id) {
+        <div class="catalog-row"><span>{{ item.code }} · {{ item.name }}</span><small>{{ item.status === 'ACTIVE' ? 'Đang dùng' : 'Ngừng dùng' }}</small>
+          <button type="button" (click)="editCatalogItem('job-positions', item)">Sửa</button></div>
+      } @empty { <p class="empty-cell">Chưa có chức vụ.</p> }</div>
+    </div>
+  </section>
+  } @else {
+    <section class="staff-operations-panel">
+      <header class="operations-toolbar">
+        <div><h2>{{ tabs[activeTab].label }}</h2><p>Dữ liệu lịch sử và nghiệp vụ được lưu qua API.</p></div>
+        @if (activeTab < 3) {
+          <label>Rạp<select [(ngModel)]="selectedCinemaId" name="operationsCinema" (ngModelChange)="loadStaffOperations()">
+            @for (cinema of cinemas; track cinema.cinemaId) { <option [ngValue]="cinema.cinemaId">{{ cinema.cinemaName }}</option> }
+          </select></label>
+        }
+        @if (activeTab === 1 || activeTab === 2) {
+          <label>Từ ngày<input type="date" [(ngModel)]="scheduleFrom" name="scheduleFrom" /></label>
+          <label>Đến ngày<input type="date" [(ngModel)]="scheduleTo" name="scheduleTo" /></label>
+          <button type="button" class="btn-outline-action" (click)="loadStaffOperations()">Tải lịch</button>
+        }
+      </header>
+      @if (operationsError) { <div class="staff-ops-alert error" role="alert">{{ operationsError }}</div> }
+      @if (operationsSuccess) { <div class="staff-ops-alert success" role="status">{{ operationsSuccess }}</div> }
+      @if (operationsLoading) { <p class="empty-cell">Đang tải dữ liệu...</p> }
+
+      @if (activeTab === 1) {
+        @if (employeeOptions.length === 0) {
+          <div class="staff-ops-alert error" role="status">
+            Hiện chưa có nhân viên nào ở trạng thái <strong>Đang làm việc</strong>. Vui lòng vào tab <strong>Hồ sơ nhân sự</strong> → chọn nhân viên → bấm <strong>Đổi trạng thái</strong> sang <strong>Đang làm việc</strong> để xếp ca.
+          </div>
+        } @else {
+          <!-- Draggable Employee Pool & Duty Selector -->
+          <div class="shift-board-controls">
+            <div class="shift-pool-section">
+              <div class="shift-pool-header">
+                <span class="shift-pool-title">Kéo nhân viên thả vào ô ngày & khung ca bên dưới (hoặc bấm chọn rồi bấm vào ô)</span>
+                <div class="shift-duty-picker">
+                  <label for="board-duty-code">Nhiệm vụ khi xếp ca</label>
+                  <input id="board-duty-code" list="shift-duty-list" [(ngModel)]="shiftForm.dutyCode" name="boardDutyCode" placeholder="CASHIER, USHER..." />
+                  <datalist id="shift-duty-list">
+                    <option value="CASHIER">Thu ngân (CASHIER)</option>
+                    <option value="USHER">Soát vé (USHER)</option>
+                    <option value="TICKETING">Quầy vé (TICKETING)</option>
+                    <option value="FNB">Quầy bắp nước (FNB)</option>
+                    <option value="SUPERVISOR">Giám sát ca (SUPERVISOR)</option>
+                  </datalist>
+                </div>
+              </div>
+              <div class="employee-drag-pool">
+                @for (staff of employeeOptions; track staff.employeeId) {
+                  <button
+                    type="button"
+                    class="employee-drag-chip"
+                    [class.active]="selectedBoardEmployeeId === staff.employeeId"
+                    draggable="true"
+                    (dragstart)="onEmployeeDragStart(staff, $event)"
+                    (dragend)="onEmployeeDragEnd()"
+                    (click)="toggleBoardEmployee(staff)"
+                    title="Kéo thả vào lịch bên dưới hoặc bấm để chọn nhanh">
+                    <span class="chip-avatar">{{ getInitials(staff.fullName) }}</span>
+                    <span class="chip-info">
+                      <strong>{{ staff.fullName }}</strong>
+                      <small>{{ staff.employeeCode }}</small>
+                    </span>
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- Weekly Drag-and-Drop Shift Matrix -->
+        <div class="shift-week-header">
+          <div class="shift-week-nav">
+            <button type="button" class="btn-outline-action" (click)="shiftWeek(-1)">‹ Tuần trước</button>
+            <button type="button" class="btn-outline-action" (click)="goToCurrentWeek()">Tuần này</button>
+            <button type="button" class="btn-outline-action" (click)="shiftWeek(1)">Tuần sau ›</button>
+            <span class="week-range-badge">{{ weekRangeLabel }}</span>
+          </div>
+          <button type="button" class="btn-outline-action" (click)="showCustomShiftForm = !showCustomShiftForm">
+            {{ showCustomShiftForm ? 'Ẩn nhập giờ tùy chỉnh' : '+ Xếp ca giờ tùy chỉnh' }}
+          </button>
+        </div>
+
+        @if (showCustomShiftForm) {
+          <form class="staff-operation-form" (ngSubmit)="saveShift()">
+            <label>Nhân viên<select [(ngModel)]="shiftForm.employeeId" name="shiftEmployee" required><option [ngValue]="0">Chọn nhân viên</option>
+              @for (staff of employeeOptions; track staff.employeeId) { <option [ngValue]="staff.employeeId">{{ staff.employeeCode }} · {{ staff.fullName }}</option> }
+            </select></label>
+            <label>Bắt đầu<input type="datetime-local" [(ngModel)]="shiftForm.startsAt" name="shiftStart" required /></label>
+            <label>Kết thúc<input type="datetime-local" [(ngModel)]="shiftForm.endsAt" name="shiftEnd" required /></label>
+            <label>Nhiệm vụ<input [(ngModel)]="shiftForm.dutyCode" name="dutyCode" placeholder="Ví dụ: CASHIER" /></label>
+            <button class="btn-primary-action" type="submit" [disabled]="operationsSaving">{{ operationsSaving ? 'Đang lưu...' : 'Xếp ca' }}</button>
+          </form>
+        }
+
+        <div class="shift-matrix-scroll">
+          <div class="shift-matrix">
+            <div class="shift-matrix-corner">KHUNG CA</div>
+            @for (day of weekDays; track day.iso) {
+              <div class="shift-day-head" [class.today]="day.isToday">
+                <span class="day-name">{{ day.dayLabel }}</span>
+                <span class="day-date">{{ day.dateLabel }}</span>
+              </div>
+            }
+
+            @for (slot of shiftSlots; track slot.key) {
+              <div class="shift-slot-label">
+                <strong>{{ slot.label }}</strong>
+                <small>{{ slot.timeRange }}</small>
+              </div>
+              @for (day of weekDays; track day.iso) {
+                <div
+                  class="shift-drop-cell"
+                  [class.today]="day.isToday"
+                  [class.drag-over]="dragOverCellKey === (slot.key + '_' + day.iso)"
+                  [class.quick-ready]="!!selectedBoardEmployeeId && !draggedEmployee"
+                  (dragover)="onCellDragOver($event, slot.key, day.iso)"
+                  (dragleave)="onCellDragLeave(slot.key, day.iso)"
+                  (drop)="onCellDrop($event, slot, day.iso)">
+                  @for (shift of shiftsForCell(slot.key, day.iso); track shift.shiftAssignmentId) {
+                    <div class="shift-card" [class.cancelled]="shift.status === 'CANCELLED'" [class.confirmed]="shift.status === 'CONFIRMED'" [class.completed]="shift.status === 'COMPLETED'">
+                      <div class="shift-card-top">
+                        <strong>{{ shift.employeeName }}</strong>
+                        <span class="status-pill" [class.planned]="shift.status === 'PLANNED'" [class.confirmed]="shift.status === 'CONFIRMED'" [class.completed]="shift.status === 'COMPLETED'" [class.cancelled]="shift.status === 'CANCELLED'">{{ shift.status }}</span>
+                      </div>
+                      <div class="shift-card-meta">
+                        <span>{{ shift.startsAt | date:'HH:mm' }}–{{ shift.endsAt | date:'HH:mm' }}</span>
+                        <span>{{ shift.dutyCode || 'Chung' }}</span>
+                      </div>
+                      @if (shift.status === 'PLANNED' || shift.status === 'CONFIRMED') {
+                        <div class="shift-card-actions">
+                          @if (shift.status === 'PLANNED') {
+                            <button type="button" (click)="setShiftStatus(shift, 'CONFIRMED')">Xác nhận</button>
+                          }
+                          <button type="button" class="danger" (click)="setShiftStatus(shift, 'CANCELLED')">Hủy</button>
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (selectedBoardEmployeeId) {
+                    <button type="button" class="cell-quick-add" (click)="onCellQuickAssign(slot, day.iso)" [disabled]="operationsSaving">
+                      + Xếp vào {{ slot.label }}
+                    </button>
+                  } @else if (shiftsForCell(slot.key, day.iso).length === 0) {
+                    <span class="cell-drop-hint">Thả nhân viên vào đây</span>
+                  }
+                </div>
+              }
+            }
+          </div>
+        </div>
+
+        <div class="shift-list-section-title">Danh sách chi tiết trong khoảng {{ scheduleFrom | date:'dd/MM/yyyy' }} – {{ scheduleTo | date:'dd/MM/yyyy' }} ({{ shiftRows.length }})</div>
+        <div class="staff-ops-table"><div class="staff-ops-head"><span>NHÂN VIÊN</span><span>THỜI GIAN</span><span>NHIỆM VỤ</span><span>TRẠNG THÁI</span><span>THAO TÁC</span></div>
+          @for (shift of shiftRows; track shift.shiftAssignmentId) { <div class="staff-ops-row">
+            <span><b>{{ shift.employeeName }}</b><small>{{ shift.employeeCode }} · {{ shift.cinemaName }}</small></span>
+            <span>{{ shift.startsAt | date:'dd/MM HH:mm' }} – {{ shift.endsAt | date:'dd/MM HH:mm' }}</span><span>{{ shift.dutyCode || 'Chưa gán' }}</span>
+            <span><b class="status-pill" [class.planned]="shift.status === 'PLANNED'" [class.confirmed]="shift.status === 'CONFIRMED'" [class.completed]="shift.status === 'COMPLETED'" [class.cancelled]="shift.status === 'CANCELLED'">{{ shift.status }}</b></span>
+            <span class="row-actions">@if (shift.status === 'PLANNED') { <button type="button" (click)="setShiftStatus(shift, 'CONFIRMED')">Xác nhận</button> }
+              @if (shift.status === 'PLANNED' || shift.status === 'CONFIRMED') { <button type="button" (click)="setShiftStatus(shift, 'CANCELLED')">Hủy ca</button> }</span>
+          </div> } @empty { @if (!operationsLoading) { <p class="empty-cell">Không có ca trong khoảng ngày đã chọn.</p> } }
+        </div>
+      }
+
+      @if (activeTab === 2) {
+        <div class="staff-ops-table"><div class="staff-ops-head"><span>NHÂN VIÊN</span><span>CA LÀM</span><span>VÀO / RA</span><span>TRẠNG THÁI</span><span>THAO TÁC</span></div>
+          @for (row of attendanceRows; track row.shiftAssignmentId) { <div class="staff-ops-row">
+            <span><b>{{ row.employeeName }}</b><small>{{ row.employeeCode }}</small></span>
+            <span>{{ row.startsAt | date:'dd/MM HH:mm' }} – {{ row.endsAt | date:'dd/MM HH:mm' }}</span>
+            <span>{{ row.clockInAt ? (row.clockInAt | date:'HH:mm') : '—' }} / {{ row.clockOutAt ? (row.clockOutAt | date:'HH:mm') : '—' }}</span>
+            <span><b class="status-pill" [class.open]="row.status === 'OPEN'" [class.submitted]="row.status === 'SUBMITTED'" [class.approved]="row.status === 'APPROVED'" [class.rejected]="row.status === 'REJECTED'">{{ row.status }}</b></span>
+            <span class="row-actions">@if (!row.clockInAt && row.status === 'OPEN') { <button type="button" (click)="clockAttendance(row, 'clock-in')">Vào ca</button> }
+              @if (row.clockInAt && !row.clockOutAt && row.status === 'OPEN') { <button type="button" (click)="clockAttendance(row, 'clock-out')">Ra ca</button> }
+              @if (row.status === 'SUBMITTED') { <button type="button" (click)="reviewAttendance(row, 'APPROVED')">Duyệt</button><button type="button" (click)="reviewAttendance(row, 'REJECTED')">Từ chối</button> }</span>
+          </div> } @empty { @if (!operationsLoading) { <p class="empty-cell">Không có dữ liệu chấm công trong khoảng ngày đã chọn.</p> } }
+        </div>
+        <label class="review-reason-field">Lý do duyệt / từ chối
+          <input [(ngModel)]="attendanceReviewReason" name="attendanceReviewReason" maxlength="1000" placeholder="Nhập lý do trước khi xử lý bản ghi" />
+        </label>
+      }
+
+      @if (activeTab === 3) {
+        @if (employeeOptions.length === 0) {
+          <div class="staff-ops-alert error" role="status">
+            Hiện chưa có nhân viên nào ở trạng thái <strong>Đang làm việc</strong>. Vui lòng kích hoạt nhân viên ở tab <strong>Hồ sơ nhân sự</strong> trước khi tạo đơn nghỉ.
+          </div>
+        }
+        <form class="staff-operation-form leave-form" (ngSubmit)="saveLeaveRequest()">
+          <label>Nhân viên<select [(ngModel)]="leaveForm.employeeId" name="leaveEmployee" required><option [ngValue]="0">Chọn nhân viên</option>
+            @for (staff of employeeOptions; track staff.employeeId) { <option [ngValue]="staff.employeeId">{{ staff.employeeCode }} · {{ staff.fullName }}</option> }
+          </select></label>
+          <label>Loại nghỉ<select [(ngModel)]="leaveForm.leaveTypeId" name="leaveType" required><option [ngValue]="0">Chọn loại nghỉ</option>
+            @for (type of leaveTypes; track type.leaveTypeId) { <option [ngValue]="type.leaveTypeId">{{ type.leaveName }} · {{ type.paid ? 'Hưởng lương' : 'Không hưởng lương' }}</option> }
+          </select></label>
+          <label>Bắt đầu<input type="datetime-local" [(ngModel)]="leaveForm.startsAt" name="leaveStart" required /></label>
+          <label>Kết thúc<input type="datetime-local" [(ngModel)]="leaveForm.endsAt" name="leaveEnd" required /></label>
+          <label class="wide-field">Lý do<textarea [(ngModel)]="leaveForm.reason" name="leaveReason" maxlength="1000" required></textarea></label>
+          <button class="btn-primary-action" type="submit" [disabled]="operationsSaving">Tạo đơn nghỉ</button>
+        </form>
+        <div class="staff-ops-table"><div class="staff-ops-head"><span>NHÂN VIÊN</span><span>LOẠI NGHỈ</span><span>THỜI GIAN</span><span>TRẠNG THÁI</span><span>THAO TÁC</span></div>
+          @for (leave of leaveRows; track leave.leaveRequestId) { <div class="staff-ops-row">
+            <span><b>{{ leave.employeeName }}</b><small>{{ leave.employeeCode }}</small></span><span>{{ leave.leaveTypeName }}</span>
+            <span>{{ leave.startsAt | date:'dd/MM HH:mm' }} – {{ leave.endsAt | date:'dd/MM HH:mm' }}</span>
+            <span><b class="status-pill" [class.pending]="leave.status === 'PENDING'" [class.approved]="leave.status === 'APPROVED'" [class.rejected]="leave.status === 'REJECTED'" [class.cancelled]="leave.status === 'CANCELLED'">{{ leave.status }}</b></span>
+            <span class="row-actions">@if (leave.status === 'PENDING') { <button type="button" (click)="decideLeave(leave, 'APPROVED')">Duyệt</button><button type="button" (click)="decideLeave(leave, 'REJECTED')">Từ chối</button> }</span>
+          </div> } @empty { @if (!operationsLoading) { <p class="empty-cell">Chưa có đơn nghỉ phù hợp với rạp này.</p> } }
+        </div>
+      }
+    </section>
+  }
 
   <!-- MODAL: Thêm Nhân Viên Mới -->
   @if (isModalOpen) {
@@ -265,8 +527,8 @@
               </div>
               <div class="form-group">
                 <label>Mật khẩu ban đầu (*)</label>
-                <input type="password" [(ngModel)]="newStaff.initialPassword" name="initialPassword" class="form-input" minlength="12" autocomplete="new-password" required />
-                <small>Tối thiểu 12 ký tự. Chuyển mật khẩu cho nhân viên qua kênh riêng.</small>
+                <input type="password" [(ngModel)]="newStaff.initialPassword" name="initialPassword" class="form-input" minlength="6" autocomplete="new-password" required />
+                <small>Tối thiểu 6 ký tự. Chuyển mật khẩu cho nhân viên qua kênh riêng.</small>
               </div>
               <div class="form-group">
                 <label>Quyền hệ thống (*)</label>
@@ -298,7 +560,7 @@
       <div class="modal-card" (click)="$event.stopPropagation()">
         <div class="modal-header">
           <div>
-            <h2 class="modal-title">Thêm danh mục nhân sự</h2>
+            <h2 class="modal-title">{{ editingCatalogId ? 'Cập nhật danh mục nhân sự' : 'Thêm danh mục nhân sự' }}</h2>
             <p class="modal-subtitle">Danh mục thuộc chuỗi đang chọn; nhập tên và mã theo cơ cấu thực tế.</p>
           </div>
           <button class="btn-close" (click)="closeCatalogModal()" type="button">✕</button>
@@ -308,7 +570,7 @@
           <div class="form-grid">
             <div class="form-group">
               <label>Loại danh mục (*)</label>
-              <select [(ngModel)]="newCatalog.kind" name="catalogKind" class="form-input" required>
+              <select [(ngModel)]="newCatalog.kind" name="catalogKind" class="form-input" required [disabled]="!!editingCatalogId">
                 <option value="departments">Phòng ban</option>
                 <option value="job-positions">Chức vụ</option>
               </select>
@@ -321,11 +583,74 @@
               <label>Tên (*)</label>
               <input type="text" [(ngModel)]="newCatalog.name" name="catalogName" class="form-input" placeholder="Tên phòng ban hoặc chức vụ thực tế" required />
             </div>
+            @if (editingCatalogId) {
+              <div class="form-group">
+                <label>Trạng thái</label>
+                <select [(ngModel)]="catalogStatus" name="catalogStatus" class="form-input">
+                  <option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option>
+                </select>
+              </div>
+            }
           </div>
           <div class="modal-footer">
             <button type="button" class="btn-cancel" (click)="closeCatalogModal()">Hủy</button>
-            <button type="submit" class="btn-save" [disabled]="isCatalogSaving">{{ isCatalogSaving ? 'Đang lưu...' : 'Thêm danh mục' }}</button>
+            <button type="submit" class="btn-save" [disabled]="isCatalogSaving">{{ isCatalogSaving ? 'Đang lưu...' : (editingCatalogId ? 'Lưu thay đổi' : 'Thêm danh mục') }}</button>
           </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  @if (isEditStaffOpen && selectedStaff && editStaffForm) {
+    <div class="modal-backdrop" (click)="isEditStaffOpen = false">
+      <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-header"><div><h2 class="modal-title">Chỉnh sửa hồ sơ nhân sự</h2><p class="modal-subtitle">{{ selectedStaff.employeeCode }} · Cập nhật thông tin liên hệ, rạp, phòng ban và chức vụ</p></div>
+          <button class="btn-close" type="button" (click)="isEditStaffOpen = false">✕</button></div>
+        @if (editStaffError) { <div class="alert-box error" role="alert">{{ editStaffError }}</div> }
+        <form class="modal-form" (ngSubmit)="saveStaffProfile()">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="edit-staff-name">Họ và tên (*)</label>
+              <input id="edit-staff-name" class="form-input" [(ngModel)]="editStaffForm.fullName" name="editStaffName" required />
+            </div>
+            <div class="form-group">
+              <label for="edit-staff-phone">Số điện thoại (*)</label>
+              <input id="edit-staff-phone" class="form-input" [(ngModel)]="editStaffForm.phone" name="editStaffPhone" required />
+            </div>
+            <div class="form-group full-width">
+              <label for="edit-staff-email">Email</label>
+              <input id="edit-staff-email" class="form-input" type="email" [(ngModel)]="editStaffForm.email" name="editStaffEmail" />
+            </div>
+            <div class="form-group">
+              <label for="edit-staff-cinema">Rạp làm việc (*)</label>
+              <select id="edit-staff-cinema" class="form-input" [(ngModel)]="editStaffForm.cinemaId" name="editStaffCinema" required>
+                <option [ngValue]="null">Chọn rạp làm việc</option>
+                @for (cinema of editStaffCinemas; track cinema.cinemaId) {
+                  <option [ngValue]="cinema.cinemaId">{{ cinema.cinemaName }} ({{ cinema.cinemaCode }})</option>
+                }
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="edit-staff-department">Phòng ban (*)</label>
+              <select id="edit-staff-department" class="form-input" [(ngModel)]="editStaffForm.departmentId" name="editStaffDepartment" required>
+                <option [ngValue]="null">Chọn phòng ban</option>
+                @for (dept of editDepartments; track dept.id) {
+                  <option [ngValue]="dept.id">{{ dept.name }} ({{ dept.code }})</option>
+                }
+              </select>
+            </div>
+            <div class="form-group full-width">
+              <label for="edit-staff-position">Chức vụ (*)</label>
+              <select id="edit-staff-position" class="form-input" [(ngModel)]="editStaffForm.jobPositionId" name="editStaffPosition" required>
+                <option [ngValue]="null">Chọn chức vụ</option>
+                @for (pos of editJobPositions; track pos.id) {
+                  <option [ngValue]="pos.id">{{ pos.name }} ({{ pos.code }})</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer"><button type="button" class="btn-cancel" (click)="isEditStaffOpen = false">Hủy</button>
+            <button class="btn-save" type="submit" [disabled]="operationsSaving">{{ operationsSaving ? 'Đang lưu...' : 'Lưu hồ sơ' }}</button></div>
         </form>
       </div>
     </div>
@@ -425,6 +750,50 @@
           <button type="button" class="btn-cancel" (click)="closePermissionModal()" [disabled]="isPermissionSaving">Đóng</button>
           <button type="button" class="btn-save" (click)="saveDepartmentPermissions()" [disabled]="isPermissionSaving || isPermissionLoading || !selectedPermissionDepartmentId">{{ isPermissionSaving ? 'Đang lưu...' : 'Lưu quyền phòng ban' }}</button>
         </div>
+      </div>
+    </div>
+  }
+
+  @if (isProvisionAccountOpen && selectedStaff) {
+    <div class="modal-backdrop" (click)="closeProvisionAccountModal()">
+      <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title">Cấp tài khoản đăng nhập nội bộ</h2>
+            <p class="modal-subtitle">{{ selectedStaff.employeeCode }} · {{ selectedStaff.fullName }}</p>
+          </div>
+          <button class="btn-close" type="button" (click)="closeProvisionAccountModal()">✕</button>
+        </div>
+        @if (provisionError) { <div class="alert-box error" role="alert">{{ provisionError }}</div> }
+        <form class="modal-form" (ngSubmit)="submitProvisionAccount()">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label for="provision-email">Email đăng nhập nội bộ (*)</label>
+              <input id="provision-email" type="email" class="form-input" [(ngModel)]="provisionForm.accountEmail" name="provisionEmail" placeholder="Nhập email tài khoản nhân viên" required />
+              <small>Email này thuộc tài khoản nhân viên; không cần trùng email liên hệ khách hàng.</small>
+            </div>
+            <div class="form-group">
+              <label for="provision-password">Mật khẩu ban đầu (*)</label>
+              <input id="provision-password" type="password" class="form-input" [(ngModel)]="provisionForm.initialPassword" name="provisionPassword" minlength="6" autocomplete="new-password" required />
+              <small>Tối thiểu 6 ký tự. Chuyển mật khẩu cho nhân viên qua kênh riêng.</small>
+            </div>
+            <div class="form-group">
+              <label for="provision-role">Quyền hệ thống (*)</label>
+              <select id="provision-role" class="form-input" [(ngModel)]="provisionForm.roleCode" name="provisionRole" required>
+                <option value="">Chọn quyền hệ thống</option>
+                <option value="CHAIN_ADMIN">Quản trị chuỗi</option>
+                <option value="CINEMA_MANAGER">Quản lý rạp</option>
+                <option value="HR">Nhân sự</option>
+                <option value="CASHIER">Thu ngân</option>
+                <option value="USHER">Soát vé</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-cancel" (click)="closeProvisionAccountModal()">Hủy</button>
+            <button type="submit" class="btn-save" [disabled]="provisionSaving">{{ provisionSaving ? 'Đang cấp...' : 'Cấp tài khoản' }}</button>
+          </div>
+        </form>
       </div>
     </div>
   }
