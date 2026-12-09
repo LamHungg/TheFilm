@@ -27,6 +27,7 @@ app:
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:4300}
   mail:
+    provider: ${APP_MAIL_PROVIDER:smtp}
     from: ${SMTP_FROM:no-reply@thefilm.vn}
 
 thefilm:
